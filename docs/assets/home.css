@@ -3,6 +3,8 @@
 @font-face{font-family:Satoshi;src:url(fonts/Satoshi-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:Satoshi;src:url(fonts/Satoshi-Medium.woff2) format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:Satoshi;src:url(fonts/Satoshi-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url(fonts/JetBrainsMono-latin.woff2) format('woff2');font-weight:100 800;font-display:swap}
+@font-face{font-family:Caveat;src:url(fonts/Caveat-latin.woff2) format('woff2');font-weight:400 700;font-display:swap}
 @font-face{font-family:Satoshi;src:url(fonts/Satoshi-Black.woff2) format('woff2');font-weight:900;font-display:swap}
 
 :root{
@@ -131,10 +133,20 @@ html:not(.fx-btn) .npm:hover{transform:translateY(-2px)}
 .menu-open .burger span:first-child{transform:translateY(3px) rotate(45deg)}
 .menu-open .burger span:last-child{transform:translateY(-3px) rotate(-45deg)}
 .menu-open .nav{background:transparent;border-bottom-color:transparent;backdrop-filter:none}
-.mmenu{position:fixed;inset:0;z-index:70;background:rgba(7,8,7,.97);display:flex;flex-direction:column;justify-content:center;
-  padding:0 var(--gut);gap:4px;opacity:0;pointer-events:none;transition:opacity .4s var(--ease)}
-.mmenu a{font-weight:900;font-size:clamp(34px,9vw,52px);letter-spacing:-.04em;line-height:1.15}
-.menu-open .mmenu{opacity:1;pointer-events:auto}
+/* visibility keeps the closed links out of the tab order; auto margins centre the list but let it scroll when it is
+   taller than the screen (landscape phones), where justify-content would push the first links under the bar */
+.mmenu{position:fixed;inset:0;z-index:70;background:rgba(7,8,7,.97);display:flex;flex-direction:column;
+  padding:84px var(--gut) 32px;gap:4px;overflow-y:auto;overscroll-behavior:contain;
+  opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s .4s}
+.mmenu a{font-weight:900;font-size:clamp(34px,9vw,52px);letter-spacing:-.04em;line-height:1.15;
+  opacity:0;transform:translateY(22px);transition:opacity .3s,transform .3s}
+.mmenu a:first-child{margin-top:auto}
+.mmenu a:last-child{margin-bottom:auto}
+.menu-open .mmenu{opacity:1;visibility:visible;transition-delay:0s}
+.menu-open .mmenu a{opacity:1;transform:none;transition:opacity .5s var(--ease),transform .7s var(--ease);
+  transition-delay:calc(.05s + var(--i,0)*.04s)}
+.mmenu a:nth-child(2){--i:1}.mmenu a:nth-child(3){--i:2}.mmenu a:nth-child(4){--i:3}
+.mmenu a:nth-child(5){--i:4}.mmenu a:nth-child(6){--i:5}
 .menu-open{overflow:hidden}
 
 /* ---------------------------------------------------------------- preloader */
@@ -142,6 +154,8 @@ html:not(.fx-btn) .npm:hover{transform:translateY(-2px)}
    feeds down off the screen and the mark flies into the nav brand. home.js drives it; a <noscript> hides it. */
 html.is-loading{overflow:hidden}
 html.is-loading .brand .mark{opacity:0}
+/* patterns nobody can see yet wait for the reveal, so the first screen has the connection to itself */
+html.is-loading .tex,html.is-loading .loop:not(.is-on) i{background-image:none!important}
 .pl{position:fixed;inset:0;z-index:85}
 /* the sheet is two layers under one glow: a lime layer and the paper over it, both cut to the same torn edge
    once the tear starts, so a 3px lime zigzag rides the leading edge (clip paths are set by home.js) */
@@ -169,9 +183,20 @@ html.is-loading .brand .mark{opacity:0}
 .plate{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
 .hero-plate{object-position:right center;opacity:.95;transform-origin:85% 30%;mix-blend-mode:screen}
 .strips{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+@media (pointer:coarse){
+  .strips{bottom:auto;height:100lvh}
+  /* full-page blends and moving blurs are what phone GPUs choke on while scrolling; near-solid fills read the same */
+  .grain{display:none}
+  .nav.is-solid{background:rgba(7,8,7,.94)}
+  .tw{background:rgba(14,17,14,.94)}
+  .nav.is-solid,.tw,.node,.mf-prompt,.tag{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
 /* copy always sits above the strips */
 .mcp-copy,.stats,.spec,.an-head,.an-list,.foot-row,.fine{position:relative;z-index:1}
 main,.foot{position:relative;z-index:1}
+/* rotated slips and cards sliding in must never widen the page: a phone zooms the whole layout out to fit them.
+   clip, not hidden, because hidden would turn main into a scroller and break the sticky pins */
+main{overflow-x:clip}
 .loops{position:absolute;inset:0;overflow:hidden;pointer-events:none;
   -webkit-mask:linear-gradient(90deg,rgba(0,0,0,.35),#000 55%),linear-gradient(rgba(0,0,0,.55),#000 12%,#000 72%,transparent);-webkit-mask-composite:source-in;
   mask:linear-gradient(90deg,rgba(0,0,0,.35),#000 55%),linear-gradient(rgba(0,0,0,.55),#000 12%,#000 72%,transparent);mask-composite:intersect}
@@ -296,8 +321,10 @@ main,.foot{position:relative;z-index:1}
 .run-count{font-family:var(--mono);font-size:13px;color:var(--faint)}
 .run-count b{color:var(--lime);font-weight:700}
 .run-steps{list-style:none;display:grid;margin-top:14px}
-.run-steps li{grid-area:1/1;display:flex;flex-direction:column;gap:14px;opacity:0;visibility:hidden}
-.run-steps li.is-on{opacity:1;visibility:visible}
+.run-steps li{grid-area:1/1;display:flex;flex-direction:column;gap:14px;opacity:0;visibility:hidden;transform:translateY(-14px);
+  transition:opacity .2s,transform .2s,visibility 0s .2s}
+.run-steps li.is-on{opacity:1;visibility:visible;transform:none;transition:opacity .45s var(--ease) .12s,transform .7s var(--ease) .12s,visibility 0s}
+.run-steps li.is-on~li{transform:translateY(14px)}
 .run-steps h3{font-weight:900;font-size:clamp(34px,3.5vw,60px);white-space:nowrap;line-height:.95;letter-spacing:-.04em}
 .run-steps p{color:var(--dim);font-size:clamp(15px,1.15vw,17.5px);max-width:30em;min-height:4.8em}
 
@@ -333,7 +360,7 @@ html.has-strips .lock svg{opacity:0}
 .mcp-add{display:inline-flex;align-items:center;gap:10px;max-width:100%;height:48px;padding:0 6px 0 18px;margin-top:8px;border-radius:999px;
   border:1px solid var(--hair2);background:rgba(14,17,14,.7);font-family:var(--mono);font-size:13px;color:var(--ink);white-space:nowrap}
 .mcp-add .ps{color:var(--lime)}
-.mcp-add .cmd{overflow:hidden;text-overflow:ellipsis}
+.mcp-add .cmd{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mcp-add .cp{height:36px;display:inline-grid;place-items:center;padding:0 14px;border-radius:999px;background:var(--lime);color:var(--bg);
   font-family:var(--sans);font-weight:700;font-size:12.5px;min-width:68px}
 .mcp-labs{list-style:none;display:flex;gap:12px;margin:10px 0 40px}
@@ -368,11 +395,13 @@ html.has-strips .lock svg{opacity:0}
 .mf-row{display:flex;justify-content:space-between}
 .mf-total{font-weight:800;font-size:14px;padding-top:6px;border-top:1px dashed rgba(22,24,26,.4)}
 .mf-qr{width:64%;aspect-ratio:1;margin:8px auto 0}
-.mf-qr svg{width:100%;height:100%;display:block}
+.mf-qr svg{width:100%;height:100%;display:block;fill:#16181a}
 @media (max-width:1080px){.mcp-flow{min-height:0;gap:36px 20px}}
 @media (max-width:760px){
-  .mcp-flow{grid-template-columns:1fr;gap:16px}
+  .mcp-flow{grid-template-columns:minmax(0,1fr);gap:16px}
   .mf-prompt{max-width:none}
+  .mf-prompt p{white-space:normal}
+  .mf-tool{flex-wrap:wrap}
   .mf-t1,.mf-t2{grid-column:1;grid-row:auto;justify-self:stretch}
   .mf-slip{grid-column:1;grid-row:auto;rotate:0deg}
   .mcp-add .cmd{font-size:11.5px}
@@ -404,7 +433,9 @@ html.has-strips .lock svg{opacity:0}
 .run-dot{width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px var(--lime);animation:blip 1.6s ease-in-out infinite}
 @keyframes blip{50%{opacity:.35}}
 .win-name{font-family:var(--mono);font-size:12.5px;color:var(--faint)}
-.run-stage{position:relative;z-index:1;height:min(100%,640px);min-height:0}
+/* --k shrinks the whole scene on short screens: laid out at 1/k, drawn at k, so every step keeps its composition */
+.run-stage{--k:1;position:relative;z-index:1;width:calc(100%/var(--k));height:calc(min(100%,640px)/var(--k));min-height:0;
+  transform:scale(var(--k));transform-origin:0 0}
 .sc{position:absolute;inset:0;opacity:0;visibility:hidden}
 .node-k{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 .run-rail{position:absolute;left:max(var(--gut),calc((100vw - var(--max))/2 + var(--gut)));right:max(var(--gut),calc((100vw - var(--max))/2 + var(--gut)));
@@ -490,7 +521,7 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
 .sc-qr{display:flex;align-items:center;justify-content:center;gap:clamp(24px,4vw,56px)}
 .qr{width:min(40%,280px);aspect-ratio:1;padding:16px;border-radius:22px;background:var(--ink);flex:0 0 auto}
 .qr svg{width:100%;height:100%}
-.qr rect{fill:var(--bg)}
+.qr path{fill:var(--bg)}
 .vbox{display:flex;flex-direction:column;gap:12px;min-width:0}
 .vbox b{font-family:var(--mono);font-weight:700;font-size:clamp(24px,2.6vw,40px);color:var(--lime);letter-spacing:.02em;white-space:nowrap}
 .qrdata{font-family:var(--mono);font-size:12.5px;color:var(--faint);word-break:break-all}
@@ -560,7 +591,7 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   mask:linear-gradient(180deg,#000 0%,#000 34%,rgba(0,0,0,.86) 48%,rgba(0,0,0,.6) 63%,rgba(0,0,0,.3) 78%,rgba(0,0,0,.1) 90%,transparent 100%),
     radial-gradient(130% 110% at 50% 0%,#000 55%,transparent 100%);mask-composite:intersect}
 .note:hover .note-img{transform:scale(1.04)}
-.note>:not(.note-img){position:relative}
+.note>:not(.note-img,.arrow){position:relative}
 .notes-bar{width:min(calc(100% - 2*var(--gut)),var(--max));margin:34px auto 0;height:2px;background:var(--hair);border-radius:2px;overflow:hidden}
 .notes-bar i{display:block;height:100%;background:var(--lime);transform:scaleX(0);transform-origin:left}
 
@@ -608,7 +639,7 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
 .foot-row{display:flex;gap:26px;flex-wrap:wrap;font-weight:700;width:min(100%,var(--max));margin:0 auto}
 .foot-row a{color:var(--dim);transition:color .3s}
 .foot-row a:hover{color:var(--lime)}
-.foot-wm{display:flex;align-items:center;gap:.12em;font-weight:900;font-size:clamp(56px,15.4vw,250px);line-height:.8;letter-spacing:-.065em;
+.foot-wm{display:flex;align-items:center;gap:.12em;font-weight:900;font-size:clamp(40px,15.4vw,250px);line-height:.8;letter-spacing:-.065em;
   color:var(--bg3);white-space:nowrap;justify-content:center}
 .foot-wm svg{width:.78em;height:.78em;flex:0 0 auto}
 .fine{font-size:12.5px;color:var(--faint);max-width:var(--max);margin:0 auto;width:100%}
@@ -620,13 +651,13 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .nav{gap:12px}
   .nav-r{margin-left:auto}
   .stats{grid-template-columns:repeat(2,1fr);row-gap:40px}
-  .mcp-in{grid-template-columns:1fr}
-  .run-pin{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;padding-top:84px;padding-bottom:48px;gap:18px}
-  .run-stage{grid-row:1;height:100%}
+  .mcp-in{grid-template-columns:minmax(0,1fr)}
+  .run-pin{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;padding-top:84px;padding-bottom:48px;gap:28px}
+  .run-stage{grid-row:1;height:calc(100%/var(--k))}
   .run-left{grid-row:2}
   .run-win{display:none}
   .run-steps p{min-height:0}
-  .spec{grid-template-columns:1fr}
+  .spec{grid-template-columns:minmax(0,1fr)}
   .spec-head{position:static}
 }
 @media (max-width:760px){
@@ -637,7 +668,7 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .hero-canvas{left:0;right:0;width:100%;top:64px;bottom:auto;height:44%}
   .hero-glow{left:-20vw;right:-20vw;width:auto;top:10vh;bottom:auto;height:60vh}
   .hero-plate{object-position:72% top;opacity:.8}
-  .hero-copy{left:var(--gut);right:var(--gut);width:auto;top:auto;bottom:148px;display:grid;align-items:end}
+  .hero-copy{left:var(--gut);right:var(--gut);width:auto;top:auto;bottom:168px;display:grid;align-items:end}
   .hero-floor{display:block;height:62%;background:linear-gradient(to top,var(--bg) 46%,transparent)}
   .voices{bottom:14px;gap:8px}
   .voices-label::after{content:none}
@@ -664,14 +695,14 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .an-paper .receipt{font-size:11px}
   .an-list{grid-column:1;grid-row:3}
   .an-list li{display:none;border-left-color:var(--lime)}
-  .an-list li.is-on{display:grid}
+  .an-list li.is-on{display:grid;animation:an-in .6s var(--ease)}
   .stats{grid-template-columns:1fr 1fr}
   .stat b{font-size:clamp(44px,13vw,64px)}
   .stat>span{font-size:14px}
   .cert{font-size:10px;white-space:nowrap}
-  .node b{font-size:13px}
+  .node b{font-size:12.5px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
   .slip{transform:none}
-  .note{height:min(68svh,560px)}
+  .note{height:auto;min-height:min(68svh,560px)}
   .run-steps h3{font-size:30px}
   .run-steps p{font-size:14.5px}
   .node{width:44%;padding:14px}
@@ -686,6 +717,52 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .blk b{font-size:11px}
   .ctr{grid-template-columns:1fr auto;font-size:12px}
   .ctr span{display:none}
+}
+@keyframes an-in{from{opacity:0;transform:translateY(16px)}}
+/* laptops with little height left under the browser's own bars: all six parts of the receipt still fit */
+@media (min-width:1081px) and (max-height:760px){
+  .an-pin{padding-top:92px;row-gap:22px}
+  .an-list li{padding:9px 0 9px 18px}
+}
+/* small phones: the day's scenes need about 430px of height */
+@media (max-width:760px) and (max-height:700px){
+  .run-pin{padding-top:72px;padding-bottom:28px}
+  .run-stage{--k:.7;align-self:start}
+  .run-steps h3{font-size:26px}
+  .note{padding:20px;gap:10px;min-height:min(60svh,560px)}
+  .notes-pin{padding-top:64px}
+  .notes-bar{margin-top:20px}
+  .hero-canvas{height:31%}
+}
+/* phones on their side: one column of copy, one of picture, and nothing taller than the pin */
+@media (max-width:1080px) and (max-height:520px) and (orientation:landscape){
+  .nav-in{height:56px}
+  .stage[data-stage="0"] .lede,.an-head .lede{display:none}
+  .voices{visibility:hidden}               /* keeps its width, so the marquee is ready when the phone turns upright */
+  .hero-canvas{left:auto;right:0;width:50vw;top:56px;height:calc(100% - 56px)}
+  .hero-copy{left:var(--gut);right:auto;width:50vw;top:56px;bottom:44px;align-items:center}
+  .hero-floor{display:none}
+  .stage{gap:12px}
+  #headline{font-size:clamp(34px,13svh,54px)}
+  .stage h2.display{font-size:clamp(40px,16svh,64px)}
+  .stage .lede{font-size:14px;line-height:1.5}
+  .hero-steps{bottom:16px}
+  .an-pin{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:72px 0 16px;gap:16px 32px}
+  .an-head{grid-area:1/1;gap:10px}
+  .an-head .display.sm{font-size:clamp(26px,10svh,40px)}
+  .an-list{grid-area:2/1}
+  .an-list li{display:none}
+  .an-list li.is-on{display:grid;animation:an-in .6s var(--ease)}
+  .an-paper-wrap{grid-area:1/2/3/3}
+  .run-pin{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:minmax(0,1fr);padding-top:64px;padding-bottom:44px;gap:24px}
+  .run-stage{grid-area:1/2;--k:.58;align-self:start}
+  .run-left{grid-area:1/1}
+  .run-steps h3{font-size:clamp(22px,3.4vw,30px)}
+  .run-steps p{font-size:14px}
+  .notes-pin{padding-top:56px}
+  .note{height:auto;min-height:min(66svh,300px);padding:18px 22px;gap:8px;width:min(60vw,460px)}
+  .code-xl,.code-xl.long{font-size:clamp(30px,12svh,46px)!important}
+  .notes-bar{margin-top:16px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}

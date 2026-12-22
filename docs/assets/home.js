@@ -10,6 +10,7 @@ if (hasGsap) gsap.registerPlugin(ScrollTrigger);
 /* resolves the moment the preloader lets the hero intro run; anything timed off page load waits on it */
 let release;
 const ready = new Promise(r => { release = r; });
+const loading = () => document.documentElement.classList.contains('is-loading');
 
 /* ---------------------------------------------------------------- smooth scroll */
 let lenis = null;
@@ -24,23 +25,61 @@ if (hasGsap && window.Lenis && !reduced) {
     const el = id.length > 1 && $(id);
     if (!el) return;
     e.preventDefault();
-    document.body.classList.remove('menu-open');
+    setMenu(false);                          // first: a stopped Lenis ignores scrollTo
     lenis.scrollTo(el, { offset: 0, duration: 1.4 });
   }));
 }
 
+/* ---------------------------------------------------------------- scroll helpers */
+/* phones fire resize whenever the URL bar slides in or out. Nothing is laid out from that height (pins are svh,
+   sections are vh), so re-measuring then only drops frames in the middle of a scroll. Same rule ScrollTrigger uses. */
+const onResize = fn => {
+  let w = innerWidth, h = innerHeight;
+  addEventListener('resize', () => {
+    const bar = matchMedia('(pointer: coarse)').matches && innerWidth === w && Math.abs(innerHeight - h) < h * .25;
+    if (bar) return;
+    w = innerWidth; h = innerHeight;
+    fn();
+  });
+};
+/* the exact stretch a sticky pin is held for, whatever the URL bar is doing */
+const pinned = (sec, pin) => ({ trigger: sec, start: 'top top', end: () => '+=' + ($(sec).offsetHeight - $(pin).offsetHeight) });
+/* Lenis eases the wheel but leaves touch native, where scroll events arrive in uneven steps. On touch, chase the
+   progress over about a tenth of a second instead of jumping to it. */
+const glide = apply => {
+  if (!hasGsap || reduced || !matchMedia('(pointer: coarse)').matches) return apply;
+  let at = null, to = 0, on = false;
+  const tick = (t, ms) => {
+    at += (to - at) * (1 - Math.exp(-ms / 70));
+    if (Math.abs(to - at) < .0004) { at = to; on = false; gsap.ticker.remove(tick); }
+    apply(at);
+  };
+  return p => {
+    to = p;
+    if (at === null) { at = p; return apply(p); }
+    if (!on) { on = true; gsap.ticker.add(tick); }
+  };
+};
+
 /* ---------------------------------------------------------------- nav */
+function setMenu(open) {
+  if (open === document.body.classList.contains('menu-open')) return;
+  document.body.classList.toggle('menu-open', open);
+  $('#burger').setAttribute('aria-expanded', open);
+  $$('main, .foot').forEach(el => { el.inert = open; });
+  lenis && (open ? lenis.stop() : lenis.start());
+}
 (() => {
   const nav = $('#nav'), burger = $('#burger');
-  burger.addEventListener('click', () => {
-    const open = document.body.classList.toggle('menu-open');
-    burger.setAttribute('aria-expanded', open);
-    lenis && (open ? lenis.stop() : lenis.start());
+  burger.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+  $$('#mmenu a').forEach(a => a.addEventListener('click', () => setMenu(false)));
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !document.body.classList.contains('menu-open')) return;
+    setMenu(false);
+    burger.focus();
   });
-  $$('#mmenu a').forEach(a => a.addEventListener('click', () => {
-    document.body.classList.remove('menu-open');
-    lenis && lenis.start();
-  }));
+  /* rotating or resizing past the breakpoint hides the burger, which would leave no way to close it */
+  matchMedia('(min-width: 1081px)').addEventListener('change', e => e.matches && setMenu(false));
   /* clear over the pinned hero so the strips run uninterrupted to the top edge; solid once the page proper starts */
   const hero = $('#hero');
   const onScroll = y => nav.classList.toggle('is-solid', y > (hero ? hero.offsetHeight - innerHeight - 24 : 24));
@@ -89,6 +128,20 @@ function wireCopy(btn, text, label = btn) {
 wireCopy($('#copy'), 'npm i zimra-fdms', $('#copy-label'));
 wireCopy($('#mcp-add'), 'claude mcp add zimra-fdms -- npx zimra-fdms mcp', $('#mcp-add-label'));
 
+/* ---------------------------------------------------------------- QR codes */
+/* The modules are dealt at random into a few dozen paths. Revealed one path at a time the code still seems to fill in
+   square by square, but it costs 32 tweens; one per module (~500) froze a mid-range phone for seconds on load. */
+function drawQr(el, text) {
+  if (!el || !window.qrcode) return;
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount(), d = new Array(32).fill('');
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+    if (q.isDark(y, x)) d[(Math.random() * d.length) | 0] += `M${x} ${y}h1.02v1.02h-1.02z`;
+  el.innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges">${d.map(p => `<path d="${p}"/>`).join('')}</svg>`;
+}
+
 /* ---------------------------------------------------------------- accent marks */
 /* Brush strokes generated in ChatGPT (design/gen/brush-marks.png), cut to masks by cut_marks.py. */
 /* Each one wipes on left to right like a pen stroke when its heading arrives. */
@@ -120,7 +173,10 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
 (() => {
   const cv = $('#strips');
   if (!cv || !window.Ribbons) return;
-  const VW = () => innerWidth, VH = () => innerHeight;
+  /* the canvas keeps the tallest viewport height on touch (home.css), so the URL bar never resizes it */
+  let H = cv.clientHeight || innerHeight;
+  new ResizeObserver(() => { H = cv.clientHeight || innerHeight; }).observe(cv);
+  const VW = () => innerWidth, VH = () => H;
   const fx = x => x / VW(), fy = y => y / VH();
 
   /* a straight strand lying on an element's horizontal centre line */
@@ -134,6 +190,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
     if (!li || !hl || innerWidth < 761) return P.left;
     const a = li.getBoundingClientRect(), b = hl.getBoundingClientRect();
     const x0 = fx(a.left + Math.min(a.width, 440) + 16), y0 = fy(a.top + 22), x1 = fx(b.left - 14), y1 = fy(b.top + b.height / 2);
+    if (x1 - x0 < .05) return P.left;        // columns too close for a curve: it would knot up
     const mx = (x0 + x1) / 2;
     return { p: [[x0, y0], [mx, y0], [mx, y1], [x1, y1]], spread: [0, .006], sway: .004, dim: .85, pulses: 1 };
   };
@@ -204,7 +261,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
   /* each step draws a picture in up to seven strands. Cards marked data-over get the strand on top; the rest hide it. */
   const SCENE = [
     st => { const d = box('.node-dev', st), v = box('.node-srv', st), k = box('.lock', st); if (!d || !v || !k) return null;
-      const cx = k.left + k.width / 2, cy = k.top + k.height * .42, z = 64;                  // padlock, drawn in light
+      const cx = k.left + k.width / 2, cy = k.top + k.height * .42, z = 64 * st.getBoundingClientRect().width / st.offsetWidth;   // padlock, drawn in light
       const L = cx - z * .42, R = cx + z * .42, T = cy, B = cy + z * .62;
       const a = [d.left + d.width * .35, d.top + d.height * .55], b = [v.left + v.width * .65, v.top + v.height * .55];
       return [arch(cx, T, z * .56, z * .5), seg([L, T], [R, T]), seg([R, T], [R, B]), seg([R, B], [L, B]), seg([L, B], [L, T]),
@@ -275,7 +332,9 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
     const start = got[0] ? got[0][0] : [S.left + 40, cy];
     const wire = lr && innerWidth > 1080 ? [[win.right - 4, lr.top + lr.height / 2], [win.right + 70, lr.top + lr.height / 2],
       [start[0] - 90, start[1]], start] : null;
-    const yb = Math.min(innerHeight - 26, S.bottom + 28);
+    /* stacked layouts put the step counter right under the stage: run the bar through the middle of the gap */
+    const left = box('.run-left');
+    const yb = left && left.top >= S.bottom ? (S.bottom + left.top) / 2 : Math.min(innerHeight - 26, S.bottom + 28);
     const want = [
       seg([S.left + 20, yb], [S.right - 20, yb]),
       wire || seg([S.left + 20, yb], [S.right - 20, yb]),   // the running line of pos.ts, wired into the picture
@@ -464,7 +523,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
     return out;
   };
   const front = () => heroView.anchors ? 1 - Math.max(0, Math.min(1, (scrollY - (tops[1] - 1.05 * VH())) / (.3 * VH()))) : 0;
-  const strips = Ribbons.mount(cv, { resolve: pose, dpr: 1, front, over: overCv ? { canvas: overCv, clip: overRects } : null });
+  const strips = Ribbons.mount(cv, { resolve: pose, dpr: 1, front, hold: loading, steps: innerWidth < 761 ? 60 : 120, over: overCv ? { canvas: overCv, clip: overRects } : null });
 
   /* touch: anything marked data-lit lights up while a pen tip or pulse is on it, and fades shortly after.
      Cheap by design: the element list is cached per section, off-screen sections are skipped, and it runs at ~30Hz. */
@@ -578,26 +637,41 @@ const hero = (() => {
   const canvas = $('#printer');
   const ctx = canvas.getContext('2d');
   let set = mobile() ? 'm' : 'd';
+  const COARSE = 9;                                      // 0, 16, 32 … 112 and the last one
+  let fine = FRAMES;
   let imgs = [], current = 0, want = 0, loaded = 0;
 
   const src = i => `assets/hero/${set}/f_${String(i + 1).padStart(3, '0')}.webp`;
 
   function load() {
-    imgs = new Array(FRAMES); loaded = 0;
-    const order = [0, FRAMES - 1];                       // first and last frames first, then fill in
-    for (let step = 32; step >= 1; step = step >> 1)
+    const batch = imgs = new Array(FRAMES); loaded = 0;
+    /* first and last frames first, then ever finer passes: any prefix covers the whole scrub. The preloader only
+       needs the coarse pass; the rest wait for the reveal, and the last, finest pass waits for an idle moment. */
+    const order = [0, FRAMES - 1];
+    for (let step = 16; step >= 1; step = step >> 1) {
+      if (step === 1) fine = order.length;
       for (let i = 0; i < FRAMES; i += step) if (!order.includes(i)) order.push(i);
-    let next = 0;
+    }
+    let next = 0, gate = COARSE;
+    const lanes = 4;
+    const open = n => { const from = gate; gate = n; if (from < n) for (let k = 0; k < lanes; k++) pump(); };
     const pump = () => {
-      if (next >= order.length) return;
+      if (batch !== imgs || next >= gate) return;
       const i = order[next++];
       const im = new Image();
       im.decoding = 'async';
-      im.onload = () => { imgs[i] = im; loaded++; if (Math.abs(i - want) < Math.abs(current - want) || i === want) draw(want); pump(); };
+      /* decoded before it counts, so drawing a frame mid-scroll never waits on a decode */
+      im.onload = async () => { try { await im.decode(); } catch (e) {} if (batch !== imgs) return; imgs[i] = im; loaded++; if (Math.abs(i - want) < Math.abs(current - want) || i === want) draw(want); pump(); };
       im.onerror = pump;
       im.src = src(i);
     };
-    for (let k = 0; k < 6; k++) pump();
+    for (let k = 0; k < lanes; k++) pump();
+    ready.then(() => {
+      open(fine);
+      const c = navigator.connection;
+      if (c && (c.saveData || /2g/.test(c.effectiveType))) return;      // every second frame still scrubs fine
+      (window.requestIdleCallback || setTimeout)(() => setTimeout(() => open(FRAMES), 1500));
+    });
   }
 
   function size() {
@@ -632,7 +706,7 @@ const hero = (() => {
 
   load();
   size();
-  addEventListener('resize', () => {
+  onResize(() => {
     const s = mobile() ? 'm' : 'd';
     if (s !== set) { set = s; load(); }
     size();
@@ -648,7 +722,7 @@ const hero = (() => {
     heroView.anchors = a;
   }).catch(() => {});
 
-  return { frame: p => draw(Math.round(p * (FRAMES - 1))), loaded: () => loaded, FRAMES };
+  return { frame: p => draw(Math.round(p * (FRAMES - 1))), loaded: () => loaded, COARSE, FRAMES };
 })();
 
 /* ---------------------------------------------------------------- hero: copy stages */
@@ -680,11 +754,12 @@ const intro = (() => {
 
   if (!hasGsap) return;
 
+  const frame = glide(p => hero.frame(p));
   ScrollTrigger.create({
-    trigger: '#hero', start: 'top top', end: 'bottom bottom',
+    ...pinned('#hero', '.hero-pin'),
     onUpdate: s => {
       const p = s.progress;
-      hero.frame(p);
+      frame(p);
       pin.classList.toggle('is-printing', p > 0.035);
       let n = CUTS.findIndex((c, i) => p >= c && p < CUTS[i + 1]);
       if (n < 0) n = 3;
@@ -715,8 +790,8 @@ const intro = (() => {
 })();
 
 /* ---------------------------------------------------------------- preloader */
-/* The page prints itself. The mark comes off a lime print head row by row while the real assets land (fonts,
-   the plates, the first hero frames), with the count honest to what has arrived. Then the unprinted sheet
+/* The page prints itself. The mark comes off a lime print head row by row while the real assets land (fonts
+   and the first hero frames), with the count honest to what has arrived. Then the unprinted sheet
    feeds down off the screen, the hero intro runs under it, and the mark flies into the nav brand and becomes it. */
 (() => {
   const pl = $('#pl');
@@ -750,13 +825,12 @@ const intro = (() => {
   try { seen = !!sessionStorage.getItem('zf-pl'); sessionStorage.setItem('zf-pl', '1'); } catch (e) {}
   /* coming back from the docs: the page is already covered by the transition, so a short print and the tear */
   if (window.zfTransit && zfTransit.arrived) seen = true;
-  const MIN = seen ? 700 : 2000, MAX = 6000, NEED = 24, t0 = performance.now();
+  const MIN = seen ? 350 : 900, MAX = 3000, NEED = hero.COARSE, t0 = performance.now();
 
-  const img = s => new Promise(r => { const i = new Image(); i.onload = i.onerror = () => r(); i.src = s; });
-  let fonts = 0, plates = 0;
+  let fonts = 0;
   document.fonts.ready.then(() => { fonts = 1; });
-  Promise.all([img('img/bg/hero.webp'), img('img/bg/pat-print.webp')]).then(() => { plates = 1; });
-  const target = () => Math.min(1, .2 * fonts + .2 * plates + .6 * Math.min(1, hero.loaded() / NEED));
+  /* the background pattern is not waited for: it fades in under the strips whenever it lands */
+  const target = () => Math.min(1, .3 * fonts + .7 * Math.min(1, hero.loaded() / NEED));
 
   let p = 0;
   const render = () => {
@@ -772,7 +846,7 @@ const intro = (() => {
   const tick = () => {
     const el = performance.now() - t0;
     const goal = Math.min(el > MAX ? 1 : target(), el / MIN);
-    p += (goal - p) * .09;
+    p += (goal - p) * (1 - Math.exp(-gsap.ticker.deltaRatio(60) * .13));    // by time, not by frame: slow phones wait no longer
     if (goal >= .999 && p > .993) p = 1;
     render();
     if (p >= 1) { gsap.ticker.remove(tick); finish(); }
@@ -800,13 +874,13 @@ const intro = (() => {
       .to(ui.children, { y: 40, opacity: 0, duration: .5, stagger: .06, ease: 'power3.in' }, .05)
       /* the mark travels to the brand slot in the nav, shrinking as it goes */
       .to(box, { x: r.left + r.width / 2 - (m.left + m.width / 2), y: r.top + r.height / 2 - (m.top + m.height / 2),
-        scale: r.width / m.width, duration: 1.25 }, .25)
+        scale: r.width / m.width, duration: 1 }, .15)
       /* tear: the sheet feeds down with a lime zigzag on its leading edge and the hero prints in behind it */
-      .add(() => pl.classList.add('is-out'), .3)
-      .fromTo(sheet, { yPercent: 0 }, { yPercent: 102, duration: 1.35, ease: 'power4.inOut' }, .35)
-      .add(() => { intro.play(); release(); }, .7)
-      .set(navMark, { opacity: 1 }, 1.5)
-      .set(box, { opacity: 0 }, 1.5);
+      .add(() => pl.classList.add('is-out'), .15)
+      .fromTo(sheet, { yPercent: 0 }, { yPercent: 102, duration: 1.05, ease: 'power4.inOut' }, .2)
+      .add(() => { intro.play(); release(); }, .5)
+      .set(navMark, { opacity: 1 }, 1.15)
+      .set(box, { opacity: 0 }, 1.15);
   }
 })();
 
@@ -862,7 +936,9 @@ const intro = (() => {
   grid.appendChild(track);
   grid.classList.add('marquee');
   const gap = parseFloat(getComputedStyle(track).gap) || 0, setW = track.scrollWidth + gap;
-  while (track.scrollWidth < grid.clientWidth + setW) cards.forEach(c => {
+  /* counted, not `while`: a strip with no width would never fill and would hang the page */
+  const sets = setW > gap ? Math.ceil(grid.clientWidth / setW) : 0;
+  for (let n = 0; n < sets; n++) cards.forEach(c => {
     const k = c.cloneNode(true);
     k.setAttribute('aria-hidden', 'true');
     k.tabIndex = -1;
@@ -964,7 +1040,7 @@ const intro = (() => {
   /* one flick moves one part: snap to the middle of each part's slice of the scroll */
   const N = items.length;
   ScrollTrigger.create({
-    trigger: '#anatomy', start: 'top top', end: 'bottom bottom',
+    ...pinned('#anatomy', '.an-pin'),
     snap: { snapTo: [0, ...items.map((_, i) => (i + .5) / N), 1], inertia: false, delay: .05,
       duration: { min: .3, max: .8 }, ease: 'power3.inOut' },
     onUpdate: s => focus(Math.min(N - 1, Math.floor(s.progress * N * .999))),
@@ -975,7 +1051,7 @@ const intro = (() => {
     const y = st.start + (st.end - st.start) * ((i + .5) / items.length);
     lenis ? lenis.scrollTo(y, { duration: 1.2 }) : scrollTo({ top: y, behavior: 'smooth' });
   }));
-  addEventListener('resize', () => focus(on, true));
+  onResize(() => focus(on, true));
 
   if (!reduced)
     gsap.from('.an-head > *', { y: 60, opacity: 0, duration: 1.2, stagger: .1, ease: 'expo.out',
@@ -1011,14 +1087,7 @@ const intro = (() => {
     return `<span class="${cls}" data-lit>${b}</span>`;
   }).join('');
 
-  /* QR as individual modules so they can pop in */
-  if (window.qrcode) {
-    const q = qrcode(0, 'M'); q.addData(RUN.qr); q.make();
-    const n = q.getModuleCount();
-    let r = '';
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) r += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`;
-    $('#qr').innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges">${r}</svg>`;
-  }
+  drawQr($('#qr'), RUN.qr);
 
   function show(i) {
     if (ui.step !== i) ui.stepAt = performance.now();
@@ -1113,8 +1182,7 @@ const intro = (() => {
 
   // 7 · QR modules pop, code types in
   enter(7, sQr);
-  tl.from('#qr rect', { scale: 0, transformOrigin: '50% 50%', autoAlpha: 0, duration: .12,
-        stagger: { each: .0009, from: 'random' } }, 7.1)
+  tl.from('#qr path', { autoAlpha: 0, duration: .05, stagger: .014 }, 7.1)
     .from('.vbox > *', { autoAlpha: 0, x: 30, stagger: .06, duration: .2 }, 7.4)
     .addLabel('h7', 7.9);
   leave(8, sQr);
@@ -1130,7 +1198,7 @@ const intro = (() => {
 
   const total = tl.duration();
   ScrollTrigger.create({
-    trigger: sec, start: 'top top', end: 'bottom bottom',
+    ...pinned('#code', '.run-pin'),
     scrub: reduced ? true : .7,
     animation: tl,
     snap: reduced ? false : {
@@ -1154,27 +1222,26 @@ const intro = (() => {
   const sec = $('#notes'), track = $('#notes-track'), bar = $('#notes-bar');
   const dist = () => Math.max(0, track.scrollWidth - innerWidth);
   /* the row travels faster than the page scrolls, so five cards cost about two screens of scrolling */
-  const fit = () => { sec.style.height = (dist() * .55 + innerHeight) + 'px'; };
+  const pin = $('.notes-pin');
+  const fit = () => { sec.style.height = (dist() * .55 + pin.offsetHeight) + 'px'; };
   fit();
   if (!hasGsap) { track.parentElement.style.overflowX = 'auto'; return; }
-  addEventListener('resize', () => { fit(); ScrollTrigger.refresh(); });
-  ScrollTrigger.create({
-    trigger: sec, start: 'top top', end: 'bottom bottom', invalidateOnRefresh: true,
-    onUpdate: s => {
-      gsap.set(track, { x: -dist() * s.progress });
-      gsap.set(bar, { scaleX: s.progress });
-      ui.notes = s.progress;
-    }
+  onResize(() => { fit(); ScrollTrigger.refresh(); });
+  const slide = glide(p => {
+    gsap.set(track, { x: -dist() * p });
+    gsap.set(bar, { scaleX: p });
+    ui.notes = p;
   });
+  ScrollTrigger.create({ ...pinned('#notes', '.notes-pin'), onUpdate: s => slide(s.progress), onRefresh: s => slide(s.progress) });
   if (!reduced) {
     /* each code slides in a beat behind its card, so the row feels like it has weight */
     $$('.note-img').forEach(el => {
       gsap.fromTo(el, { xPercent: 6 }, { xPercent: -6, ease: 'none',
-        scrollTrigger: { trigger: sec, start: 'top top', end: 'bottom bottom', scrub: true } });
+        scrollTrigger: { ...pinned('#notes', '.notes-pin'), scrub: true } });
     });
     $$('.note .code-xl').forEach(el => {
       gsap.fromTo(el, { xPercent: 5 }, { xPercent: -5, ease: 'none',
-        scrollTrigger: { trigger: sec, start: 'top top', end: 'bottom bottom', scrub: true } });
+        scrollTrigger: { ...pinned('#notes', '.notes-pin'), scrub: true } });
     });
   }
 })();
@@ -1199,6 +1266,9 @@ if (hasGsap) {
       scrollTrigger: { trigger: '.spec', start: 'top bottom', end: 'bottom top', scrub: 1.2 } });
     gsap.from('.spec-head > *', { y: 60, opacity: 0, duration: 1.2, stagger: .1, ease: 'expo.out',
       scrollTrigger: { trigger: '.spec', start: 'top 75%' } });
+
+    gsap.from('.mcp-copy > *', { y: 60, opacity: 0, duration: 1.2, stagger: .08, ease: 'expo.out', clearProps: 'transform',
+      scrollTrigger: { trigger: '.mcp', start: 'top 70%' } });
 
     gsap.from('.goko', { scale: .92, borderRadius: 120, ease: 'none',
       scrollTrigger: { trigger: '.goko', start: 'top bottom', end: 'top 30%', scrub: 1 } });
@@ -1225,8 +1295,8 @@ addEventListener('load', () => hasGsap && ScrollTrigger.refresh());
   const ctx = cv.getContext('2d');
   if (!ctx) return;
   const pics = loops.map(l => {
-    const img = new Image();
-    img.src = (getComputedStyle($('i', l)).backgroundImage.match(/url\("?(.*?)"?\)/) || [])[1] || '';
+    const img = new Image(), src = ($('i', l).style.backgroundImage.match(/url\("?(.*?)"?\)/) || [])[1] || '';
+    l.classList.contains('is-on') ? img.src = src : ready.then(() => { img.src = src; });   // later stages load behind the first
     return { img, o: parseFloat(l.style.getPropertyValue('--o')) || .32, a: l.classList.contains('is-on') ? 1 : 0 };
   });
   const GX = 64, GY = 36;
@@ -1236,7 +1306,7 @@ addEventListener('load', () => hasGsap && ScrollTrigger.refresh());
   const phase = new Float32Array(GX * GY).map(() => Math.random() * 6.283);
   const rate = new Float32Array(GX * GY).map(() => .6 + Math.random() * 1.6);
   let W = 0, H = 0;
-  const D = Math.min(devicePixelRatio || 1, 1.5);   // full resolution: an upscaled canvas smears the dots
+  const D = matchMedia('(pointer: coarse)').matches ? 1 : Math.min(devicePixelRatio || 1, 1.5);   // full resolution: an upscaled canvas smears the dots
   const size = () => { W = cv.width = Math.round(cv.clientWidth * D); H = cv.height = Math.round(cv.clientHeight * D); };
   box.classList.add('is-video');
   size();
@@ -1277,7 +1347,7 @@ addEventListener('load', () => hasGsap && ScrollTrigger.refresh());
     clock += dt;
     /* crossfade follows whichever stage the hero has switched on */
     loops.forEach((l, i) => { const want = l.classList.contains('is-on') ? 1 : 0; pics[i].a += (want - pics[i].a) * Math.min(1, dt * 2.2); });
-    if (now - last > 83) { last = now; draw(clock); }
+    if (now - last > 83 && !loading()) { last = now; draw(clock); }
     if (visible) raf = requestAnimationFrame(frame);
   }
   new IntersectionObserver(([e]) => {
@@ -1377,16 +1447,7 @@ addEventListener('load', () => hasGsap && ScrollTrigger.refresh());
 (() => {
   const f = $('#mcp-flow');
   if (!f) return;
-  const q = $('#mf-qr');
-  if (q && window.qrcode) {
-    const c = qrcode(0, 'M');
-    c.addData('https://fdmstest.zimra.co.zw/000000736708102026000000001200d4e9b37a51c6f2');
-    c.make();
-    const n = c.getModuleCount();
-    let r = '';
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (c.isDark(y, x)) r += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`;
-    q.innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" fill="#16181a">${r}</svg>`;
-  }
+  drawQr($('#mf-qr'), 'https://fdmstest.zimra.co.zw/000000736708102026000000001200d4e9b37a51c6f2');
   if (!hasGsap || reduced) return;
   const p = $('.mf-prompt p', f), words = p.textContent.split(' ');
   p.innerHTML = words.map(w => `<span class="w" style="display:inline-block">${w}</span>`).join(' ');
@@ -1399,6 +1460,6 @@ addEventListener('load', () => hasGsap && ScrollTrigger.refresh());
     .from('.mf-t2', { x: -40, autoAlpha: 0, scale: .94, duration: .8 }, '+=.25')
     .from('.mf-t2 .mf-ok', { scale: 0, duration: .5, ease: 'back.out(3)' }, '-=.4')
     .fromTo('.mf-slip', { clipPath: 'inset(0 0 100% 0)', autoAlpha: 0 }, { clipPath: 'inset(0 0 0% 0)', autoAlpha: 1, duration: 1.2, ease: 'power2.out' }, '+=.2')
-    .from('.mf-qr rect', { autoAlpha: 0, duration: .01, stagger: { each: .0015, from: 'random' } }, '-=.5');
+    .from('.mf-qr path', { autoAlpha: 0, duration: .01, stagger: .022 }, '-=.5');
   ScrollTrigger.create({ trigger: f, start: 'top 70%', once: true, onEnter: () => tl.play() });
 })();

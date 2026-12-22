@@ -11,14 +11,11 @@
 <link rel="icon" type="image/svg+xml" href="img/mark.svg">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <script>(function(){try{var t=localStorage.getItem('zf-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/light/style.css">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="assets/icons.css">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/docs.css">
 <link rel="stylesheet" href="assets/transit.css">
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
 <script>try{sessionStorage.getItem('zf-transit')==='1'&&document.documentElement.classList.add('transit-in')}catch(e){}</script>
 </head>
 <body>
@@ -29,7 +26,7 @@
 <div class="grain"></div>
 
 <header class="dochead">
-  <button class="dh-menu" id="dhmenu" type="button" aria-label="Contents"><i class="ph-light ph-list"></i></button>
+  <button class="dh-menu" id="dhmenu" type="button" aria-label="Contents" aria-expanded="false" aria-controls="sidebar"><i class="ph-light ph-list"></i></button>
   <a class="dh-brand" href="/">
     <img class="only-dark" src="img/mark.svg" alt="">
     <img class="only-light" src="img/mark.svg" alt="">
@@ -131,7 +128,7 @@
 <header class="doc-cover">
   <div class="cover-art" aria-hidden="true">
     <i class="cover-pat" style="background-image:url(img/bg/pat-print.webp)"></i>
-    <img class="cover-printer" src="assets/hero/d/f_120.webp" alt="" loading="eager">
+    <img class="cover-printer" src="assets/hero/d/f_120.webp" alt="" loading="lazy">
   </div>
   <div class="cover-copy">
 <span class="kicker"><span class="dot"></span><b>docs</b><span class="sep">—</span>v0.4.0

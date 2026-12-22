@@ -38,10 +38,10 @@
     const main = document.querySelector('main');
     html.classList.remove('transit-in');
     el.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(102%)' }],
-      { duration: 950, delay: 80, easing: EASE, fill: 'forwards' }).onfinish = () => el.remove();
+      { duration: 650, delay: 30, easing: EASE, fill: 'forwards' }).onfinish = () => el.remove();
     /* the page settles into place a beat behind the edge */
     if (main) main.animate([{ transform: 'translateY(26px)', opacity: .6 }, { transform: 'none', opacity: 1 }],
-      { duration: 1000, delay: 120, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+      { duration: 750, delay: 60, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
   };
   if (document.body) reveal(); else addEventListener('DOMContentLoaded', reveal);
   /* back/forward from the bfcache restores a page that may still be covered */
@@ -74,8 +74,8 @@
     const el = sheet();
     const main = document.querySelector('main');
     el.animate([{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
-      { duration: 680, easing: EASE, fill: 'forwards' }).onfinish = () => { location.href = u.href; };
+      { duration: 420, easing: EASE, fill: 'forwards' }).onfinish = () => { location.href = u.href; };
     if (main) main.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-24px)', opacity: .5 }],
-      { duration: 680, easing: EASE, fill: 'forwards' });
+      { duration: 420, easing: EASE, fill: 'forwards' });
   });
 })();

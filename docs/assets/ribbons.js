@@ -13,7 +13,7 @@
   };
 
   function mount(canvas, opts = {}) {
-    const o = Object.assign({ strands: [], dpr: 1.25, speed: 1 }, opts);
+    const o = Object.assign({ strands: [], dpr: 1.25, speed: 1, steps: 120 }, opts);
     const main = canvas.getContext('2d');
     if (!main) return null;
     /* optional second canvas above the page content: it redraws the same strands clipped to the rects that `over`
@@ -38,7 +38,7 @@
     let strands = o.strands.map(defaults);
     /* a resolver lets the page re-pose the strands every frame (the page-wide strips morph between sections) */
     const resolve = typeof o.resolve === 'function' ? o.resolve : null;
-    const STEPS = 120;
+    const STEPS = o.steps;
 
     /* the curve's middle controls drift on two blended sine waves, so the sway never visibly repeats */
     function pts(s, time) {
@@ -85,6 +85,7 @@
     function frame(now) {
       const dt = Math.min(.05, (now - last) / 1000);
       last = now;
+      if (o.hold && o.hold()) { raf = requestAnimationFrame(frame); return; }   // covered by the preloader: draw nothing
       boost *= .94;
       clock += dt * o.speed * (1 + boost);
       if (resolve) strands = resolve().map(defaults);

@@ -4,9 +4,19 @@ const body = document.body;
 
 /* ---------- sidebar drawer ---------- */
 const scrim = document.getElementById('scrim');
-const closeSb = () => body.classList.remove('sb-open');
-document.getElementById('dhmenu').addEventListener('click', () => body.classList.toggle('sb-open'));
+const dhMenu = document.getElementById('dhmenu');
+const setSb = open => { body.classList.toggle('sb-open', open); dhMenu.setAttribute('aria-expanded', open); };
+const closeSb = () => setSb(false);
+dhMenu.addEventListener('click', () => setSb(!body.classList.contains('sb-open')));
+/* past the breakpoint the sidebar is a column again; leaving the class on would keep the page scroll-locked */
+matchMedia('(min-width: 901px)').addEventListener('change', e => e.matches && closeSb());
 scrim.addEventListener('click', closeSb);
+
+/* ---------- band art loads as it comes near, not all six patterns up front ---------- */
+const bands = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.add('is-near'); bands.unobserve(e.target); }
+}), { rootMargin: '800px' });
+document.querySelectorAll('.grp-band').forEach(b => bands.observe(b));
 
 /* ---------- syntax highlighting ---------- */
 const KEYWORDS = new Set(('import export from const let var await async function return new class implements ' +
@@ -360,7 +370,10 @@ function go(i) {
   setTimeout(() => target.classList.remove('hit'), 1800);
 }
 
+let spotFrom = null;
 function openSpot() {
+  spotFrom = document.activeElement;
+  closeSb();
   spot.hidden = false;
   body.style.overflow = 'hidden';
   spotInput.value = '';
@@ -410,7 +423,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape') {
-    if (!spot.hidden) closeSpot();
-    closeSb();
+    if (!spot.hidden) { closeSpot(); spotFrom && spotFrom.focus({ preventScroll: true }); }
+    if (body.classList.contains('sb-open')) { closeSb(); dhMenu.focus(); }
   }
 });

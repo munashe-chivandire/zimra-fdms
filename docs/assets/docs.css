@@ -67,6 +67,9 @@
     transform:translate(-50%,-50%);width:2.75rem;height:2.75rem}
 }
 
+/* below this the counters push the header wider than the screen */
+@media(max-width:400px){.dochead .ghstats{display:none}}
+
 /* ===================== docs layout ===================== */
 .doclayout{position:relative;z-index:1;display:grid;grid-template-columns:15.5rem minmax(0,1fr) 13.5rem;
   gap:2.75rem;max-width:88rem;margin:0 auto;padding:5.9rem 1.5rem 3rem;align-items:start}
@@ -109,8 +112,9 @@
   .doclayout{z-index:auto}
   .sidebar{position:fixed;inset:0 auto 0 0;width:min(20rem,86vw);z-index:60;max-height:none;
     background:var(--panel);border-right:1px solid var(--hair2);padding:5rem 1.2rem 2rem;
-    transform:translateX(-102%);transition:transform .5s var(--ease);box-shadow:0 0 60px -10px rgba(7,8,7,.6)}
-  body.sb-open .sidebar{transform:none}
+    overscroll-behavior:contain;visibility:hidden;
+    transform:translateX(-102%);transition:transform .5s var(--ease),visibility 0s .5s;box-shadow:0 0 60px -10px rgba(7,8,7,.6)}
+  body.sb-open .sidebar{transform:none;visibility:visible;transition-delay:0s}
   /* 31px rows are a poor target in a drawer meant to be used by thumb */
   .sb-group a{padding-top:.75rem;padding-bottom:.75rem}
   .sb-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(7,8,7,.5);opacity:0;pointer-events:none;
@@ -285,6 +289,7 @@ td code,th code{font-size:.8rem}
 .grp-band b{font-family:var(--font-d);font-weight:800;font-size:clamp(1.7rem,3.4vw,2.4rem);letter-spacing:-.035em;line-height:1}
 .grp-meta{font-family:var(--font-m);font-size:.7rem;letter-spacing:.04em;color:#c6ff3d}
 .grp-line{font-size:.9rem;font-weight:500;color:var(--dim)}
+.grp-band:not(.is-near) .grp-pat{background-image:none!important}
 .grp-pat{opacity:.3;-webkit-mask:linear-gradient(90deg,transparent 45%,#000 90%);mask:linear-gradient(90deg,transparent 45%,#000 90%)}
 .grp-band+.doc-sec{border-top:0;margin-top:0;padding-top:1.6rem}
 /* a faint field of the dot pattern behind the top of the page */

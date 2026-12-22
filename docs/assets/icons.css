@@ -1,0 +1,33 @@
+/* The Phosphor icons this site uses, and only those (MIT, phosphoricons.com, v2.1.1). To add one: add its codepoint
+   to the woff2 subset in assets/fonts and a rule here. */
+@font-face{font-family:Phosphor-Light;src:url(fonts/Phosphor-Light-subset.woff2) format('woff2');font-display:block}
+@font-face{font-family:Phosphor;src:url(fonts/Phosphor-subset.woff2) format('woff2');font-display:block}
+.ph-light,.ph{font-style:normal;font-weight:normal;font-variant:normal;text-transform:none;line-height:1;letter-spacing:0;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.ph-light{font-family:Phosphor-Light!important}.ph{font-family:Phosphor!important}
+.ph-light.ph-arrow-up::before{content:"\e08e"}
+.ph-light.ph-arrows-in-line-vertical::before{content:"\e532"}
+.ph-light.ph-bug::before{content:"\e5f4"}
+.ph-light.ph-clock::before{content:"\e19a"}
+.ph-light.ph-clock-countdown::before{content:"\ed2c"}
+.ph-light.ph-git-branch::before{content:"\e278"}
+.ph-light.ph-git-fork::before{content:"\e27e"}
+.ph-light.ph-info::before{content:"\e2ce"}
+.ph-light.ph-key::before{content:"\e2d6"}
+.ph-light.ph-list::before{content:"\e2f0"}
+.ph-light.ph-lock-key::before{content:"\e2fe"}
+.ph-light.ph-magnifying-glass::before{content:"\e30c"}
+.ph-light.ph-moon::before{content:"\e330"}
+.ph-light.ph-package::before{content:"\e390"}
+.ph-light.ph-scan::before{content:"\ebb6"}
+.ph-light.ph-shield-check::before{content:"\e40c"}
+.ph-light.ph-sun::before{content:"\e472"}
+.ph-light.ph-timer::before{content:"\e492"}
+.ph-light.ph-warning::before{content:"\e4e0"}
+.ph-light.ph-bookmark-simple::before{content:"\e0ea"}
+.ph-light.ph-text-h::before{content:"\e6ba"}
+.ph-light.ph-code::before{content:"\e1bc"}
+.ph-light.ph-rows::before{content:"\e5a2"}
+.ph-light.ph-article::before{content:"\e0a8"}
+.ph.ph-arrow-up-right::before{content:"\e092"}
+.ph.ph-github-logo::before{content:"\e576"}

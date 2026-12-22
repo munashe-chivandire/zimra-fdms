@@ -16,12 +16,11 @@
 <link rel="preload" href="assets/fonts/Satoshi-Medium.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/hero/d/f_001.webp" as="image" media="(min-width: 761px)">
 <link rel="preload" href="assets/hero/m/f_001.webp" as="image" media="(max-width: 760px)">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/receipt.css">
 <link rel="stylesheet" href="assets/home.css">
 <link rel="stylesheet" href="assets/transit.css">
+<!-- pages are fetched on hover or touch-down, so Docs is usually here before the transition has covered the screen -->
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
 <script>try{sessionStorage.getItem('zf-transit')==='1'&&document.documentElement.classList.add('transit-in')}catch(e){}</script>
 <noscript><style>.pl{display:none}html.is-loading{overflow:visible}html.is-loading .brand .mark{opacity:1}</style></noscript>
 </head>
@@ -67,7 +66,7 @@
     </a>
     <a class="btn btn-ink" href="https://github.com/munashe-chivandire/zimra-fdms">GitHub
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
-    <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false"><span></span><span></span></button>
+    <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mmenu"><span></span><span></span></button>
   </div>
 </div></header>
 <div class="mmenu" id="mmenu">
@@ -100,7 +99,7 @@
       <div class="loop"><i style="background-image:url(img/bg/pat-verify.webp)"></i></div>
       <canvas class="pat" id="pat"></canvas>
     </div>
-    <img class="plate hero-plate" id="strips-still" src="img/bg/hero.webp" alt="" aria-hidden="true" fetchpriority="high">
+    <img class="plate hero-plate" id="strips-still" src="img/bg/hero.webp" alt="" aria-hidden="true">
     <div class="hero-glow" aria-hidden="true"></div>
     <canvas class="hero-canvas" id="printer" aria-hidden="true"></canvas>
     <div class="hero-floor" aria-hidden="true"></div>
@@ -476,10 +475,11 @@
     programme and API.</p>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-<script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<!-- gsap 3.12.5, lenis 1.1.20, qrcode-generator 1.4.4: served from here so a visit opens one connection, not four -->
+<script src="assets/vendor/gsap.min.js"></script>
+<script src="assets/vendor/ScrollTrigger.min.js"></script>
+<script src="assets/vendor/lenis.min.js"></script>
+<script src="assets/vendor/qrcode.min.js"></script>
 <script src="assets/receipt.js"></script>
 <script src="assets/dither.js"></script>
 <script src="assets/ribbons.js"></script>
