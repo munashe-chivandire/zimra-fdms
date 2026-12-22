@@ -169,7 +169,7 @@ $$('.u[data-mk]').forEach(u => {
 const ui = { run: 0, notes: 0, step: 0, stepAt: 0 };
 /* the printer render, as the strips see it: per-frame anchors exported by Blender (design/hero/printer.py
    --anchors), the frame on screen, the copy stage, and a mapper from render space to viewport px */
-const heroView = { anchors: null, frame: 0, stage: 0, at: null };
+const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
 (() => {
   const cv = $('#strips');
   if (!cv || !window.Ribbons) return;
@@ -184,22 +184,12 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
     const r = el.getBoundingClientRect(), y = fy(r.top + r.height / 2), a = fx(r.left), b = fx(r.right);
     return { p: [[a, y], [a + (b - a) / 3, y], [a + 2 * (b - a) / 3, y], [b, y]], spread: [0, .0035], sway: 0, twist: 0, fill: fill(), dim: .55, pulses: 0 };
   };
-  /* an S-curve from the active anatomy item to the highlighter on the receipt */
-  const connector = () => {
-    const li = $('#an-list li.is-on'), hl = $('#an-hl');
-    if (!li || !hl || innerWidth < 761) return P.left;
-    const a = li.getBoundingClientRect(), b = hl.getBoundingClientRect();
-    const x0 = fx(a.left + Math.min(a.width, 440) + 16), y0 = fy(a.top + 22), x1 = fx(b.left - 14), y1 = fy(b.top + b.height / 2);
-    if (x1 - x0 < .05) return P.left;        // columns too close for a curve: it would knot up
-    const mx = (x0 + x1) / 2;
-    return { p: [[x0, y0], [mx, y0], [mx, y1], [x1, y1]], spread: [0, .006], sway: .004, dim: .85, pulses: 1 };
-  };
   /* on wide screens the strands bend into a hand-drawn arrow from the margin note to the highlighted line: */
   /* two strands are the shaft, the thin two fold into the head. Eased so it glides when the note moves. */
   let am = null;
   const arrow = () => {
     const n = $('#an-note'), hl = $('#an-hl'), paper = $('#an-paper');
-    if (!n || !n.textContent || innerWidth < 1081) return connector();
+    if (!n || !n.textContent) return P.left;
     const a = n.getBoundingClientRect(), b = hl.getBoundingClientRect(), r = paper.getBoundingClientRect();
     const x1 = r.right + 14, y1 = b.top + b.height / 2;
     /* the note sits below its line: swoop up from above the first words; if it got pushed level, go out sideways */
@@ -242,6 +232,19 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
   const C = (a, b, ay = 0, by = ay) => [a, [a[0] + (b[0] - a[0]) * .35, a[1] + ay], [a[0] + (b[0] - a[0]) * .65, b[1] + by], b];
   const N = c => c.map(([x, y]) => [fx(x), fy(y)]);
   const ease2 = (prev, want, k = .1) => prev ? prev.map((s, j) => s.map((q, i) => [q[0] + (want[j][i][0] - q[0]) * k, q[1] + (want[j][i][1] - q[1]) * k])) : want;
+
+  /* a pose from up to ten px curves, with absolute alpha and width; the rest of the strands lie dark inside the first */
+  const val = (v, k, d) => v == null ? d : typeof v === 'function' ? v(k) : Array.isArray(v) ? v[k] ?? d : v;
+  const inkPose = (cs, o = {}) => ({
+    ps: LOOK.map((_, k) => N(cs[k] || cs[0])), al: LOOK.map((_, k) => (cs[k] ? val(o.al, k, .9) : 0) / LOOKA(k)),
+    wd: LOOK.map((_, k) => val(o.wd, k, 1) / LOOKW(k)), pu: LOOK.map((_, k) => cs[k] ? val(o.pu, k, 0) : 0),
+    tw: LOOK.map((_, k) => val(o.tw, k, 0)), sw: LOOK.map((_, k) => val(o.sw, k, 0)), tn: LOOK.map(() => 1),
+    dr: LOOK.map((_, k) => cs[k] ? Math.max(0, Math.min(1, val(o.dr, k, 1))) : 1), dim: 1, fill: 0 });
+  /* a signature in six pen strokes, in any box */
+  const signature = b => [[[.02, .78], [.05, .05], [.17, .02], [.14, .56]], [[.14, .56], [.12, .98], [.27, .98], [.29, .56]],
+    [[.29, .56], [.31, .22], [.39, .22], [.41, .56]], [[.41, .56], [.44, .92], [.53, .92], [.56, .44]],
+    [[.56, .44], [.61, .02], [.72, .12], [.67, .56]], [[.67, .56], [.62, 1.06], [.9, .98], [1.03, .36]]]
+    .map(q => q.map(([u, v]) => [b.left + u * b.width, b.top + v * b.height]));
 
   /* code section: two strands stay the seek bar, two leave it and become part of the scene on screen.
      Several run straight through cards; cards marked data-over get the strand drawn on top of them. */
@@ -289,14 +292,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
     st => { const b = box('#bytes', st); if (!b) return null;
       /* ECDSA: the device signs, so the strands write a signature across the DER bytes, stroke after stroke */
       const P = (u, v) => [b.left + u * b.width, b.top + v * b.height];
-      const S = (...q) => q.map(([u, v]) => P(u, v));
-      return [S([.02, .78], [.05, .05], [.17, .02], [.14, .56]),
-              S([.14, .56], [.12, .98], [.27, .98], [.29, .56]),
-              S([.29, .56], [.31, .22], [.39, .22], [.41, .56]),
-              S([.41, .56], [.44, .92], [.53, .92], [.56, .44]),
-              S([.56, .44], [.61, .02], [.72, .12], [.67, .56]),
-              S([.67, .56], [.62, 1.06], [.9, .98], [1.03, .36]),
-              S([.06, 1.1], [.4, 1.24], [.76, 1.02], [1.05, .98])]; },
+      return [...signature(b), [P(.06, 1.1), P(.4, 1.24), P(.76, 1.02), P(1.05, .98)]]; },
     st => { const a = box('.b27', st), b = box('.b28', st), c = box('.b29', st); if (!a || !b || !c) return null;
       /* real links: an oval through each gap, reaching into both receipts. 27 and 29 are data-over, 28 is not, so each
          link passes in front of one card and behind the next and the three read as interlocked. */
@@ -357,12 +353,18 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
 
   /* MCP: prompt, open_fiscal_day, submit_receipt, slip. Each hop is its own strand, lit once its card arrives,
      so the call visibly travels down the flow. The last strand doubles the final hop. */
-  let mm = null;
   const mcpPose = () => {
-    const f = $('#mcp-flow'); if (!f || innerWidth < 761) return P.out;
+    const f = $('#mcp-flow'); if (!f) return P.gone;
     const p = box('.mf-prompt', f), a = box('.mf-t1', f), b = box('.mf-t2', f), c = box('.mf-slip', f);
-    if (!p || !a || !b || !c) return P.out;
+    if (!p || !a || !b || !c) return P.gone;
     const lit = el => Math.min(1, parseFloat(getComputedStyle($(el, f)).opacity) || 0);
+    /* phones stack the cards, so the call is wired down the left gutter, card to card, clear of the text */
+    if (innerWidth < 761) {
+      const l = box('.mcp-labs'), hop = (q, w, at = .5) => { const x = Math.max(3, Math.min(q.left, w.left) - 11), y0 = q.top + q.height * .5, y1 = w.top + w.height * at;
+        return [[q.left, y0], [x - 4, y0], [x - 4, y1], [w.left, y1]]; };
+      const on = ['.mf-prompt', '.mf-t1', '.mf-t2', '.mf-slip'].map(lit);
+      return inkPose([hop(l || p, p), hop(p, a), hop(a, b), hop(b, c, .2)], { al: k => on[k], wd: 1.2, pu: 1, dr: k => on[k] * 1.4 - .2 });
+    }
     /* lines merge where it makes sense: each client logo sends a short line to a junction, and one trunk carries
        the request on to the prompt. Then single hops: prompt, open_fiscal_day, submit_receipt, the slip. */
     const labs = $$('.mcp-labs li').slice(0, 6);
@@ -378,56 +380,135 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
       ...lr.map(r => { const x0 = r.left + r.width / 2, y0 = r.bottom + 2; return [[x0, y0], [x0, y0 + 30], [J[0] - 90, J[1] + 34], J]; })
     ];
     while (want.length < LOOK.length) want.push(want[0]);
-    mm = ease2(mm, want, .16);
     const ll = labs.map(li => Math.min(1, parseFloat(getComputedStyle(li).opacity) || 0));
     while (ll.length < 6) ll.push(0);
     const trunk = Math.max(...ll, 0) * lit('.mf-prompt');
-    return { ps: mm.map(N), sw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pu: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+    return { ps: want.map(N), sw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pu: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
       tw: [.15, .15, .15, .15, 0, 0, 0, 0, 0, 0],
       al: [1 * trunk, 1.25 * lit('.mf-t1'), 1.8 * lit('.mf-t2'), 2.6 * lit('.mf-slip'), ...ll.map(v => v * .7)],
       wd: [1.2, 1.2, 1.6, 2, .8, .8, .8, .8, .8, .8], dim: 1 };
   };
-  /* hero: the strands are the data going into the printer. Each comes in from the right, in front of the
-     printer, and runs into the slot along the tear bar, so the pulses travel down them into the paper. Once the
-     slip has printed its QR and the copy reaches Verify, they let go of the slot and frame the code like a scanner. */
-  let hm = null, hq = false, settle = 1;
+  /* hero: the sale, told by the same light. Data runs into the slot and comes out as paper; then, always beside the
+     slip and never over it: a signature is written (Signed), links join it to the receipt before (Chained), and the
+     light lets go of the slot, outlines the finished slip and frames its QR like a scanner (Verified). */
+  let hs = { on: 0, was: 0, t: -1e9 };
+  const heroFeed = (f, e) => {
+    const vw = innerWidth, vh = innerHeight, small = vw < 761;
+    const [sl, sr] = f.s.map(([x, y]) => heroView.at(x, y));
+    /* in low from the right edge, flattening out at slot height so each one slides in along the tear bar */
+    return [.6, .4, .78, .24].map(t => [sl[0] + (sr[0] - sl[0]) * t, sl[1] + (sr[1] - sl[1]) * t]).map((q, k) => [
+      /* the closer the camera, the flatter they run, so they stay under the print */
+      [vw * 1.04, q[1] - vh * lerp(small ? .12 + .03 * k : .3 - .06 * k, small ? .02 + .012 * k : .1 - .022 * k, e)],
+      [vw * (.93 - .02 * k), q[1] - vh * lerp(small ? .02 : .05 - .012 * k, .004, e)],
+      [Math.min(vw * .98, q[0] + vw * (small ? .16 : .1 + .02 * k)), q[1] + vh * (k % 2 ? .008 : -.006) * (1 - e)], q]);
+  };
+  const heroMark = (stage, f, s) => {
+    const vw = innerWidth, edge = Math.max(s.right, s.tr), gapR = vw - edge, wide = gapR > 130;
+    if (stage === 1) {
+      /* in the margin when there is one, on the empty space over the half-printed slip when there is not */
+      const side = gapR > 96, w = side ? Math.min(220, gapR - 40) : Math.min(210, s.width * .82), h = w * .46;
+      if (!side && s.top - h < 100) return [];           // the slip has grown into that space: the pen has left the page
+      return signature(side ? { left: edge + 20, top: Math.min(s.top + s.height * .3, s.bottom - innerHeight * .13 - h) - h * .2, width: w, height: h }
+        : { left: s.left + (s.width - w) / 2, top: s.top - h - 30, width: w, height: h });
+    }
+    if (stage === 2) {
+      const out = [], n = 3;
+      if (wide) {
+        const step = (gapR + 30) / n, rx = step * .62, y = s.top + s.height * .45;
+        for (let i = 0; i < n; i++) { const cx = edge + 6 + rx + step * i; out.push(half(cx, y, rx, rx * .36, 0, -1), half(cx, y, rx, rx * .36, 0, 1)); }
+      } else {
+        const x = edge + gapR / 2, rx = Math.min(13, gapR * .24), ry = 34, y = s.bottom - 60 - ry * 1.5 * (n - 1) - ry;
+        for (let i = 0; i < n; i++) { const cy = y + ry * 1.5 * i;
+          out.push([[x, cy - ry], [x - rx * 1.33, cy - ry], [x - rx * 1.33, cy + ry], [x, cy + ry]], [[x, cy - ry], [x + rx * 1.33, cy - ry], [x + rx * 1.33, cy + ry], [x, cy + ry]]); }
+      }
+      return out;
+    }
+    if (stage === 3) {
+      const q = f.q.map(([x, y]) => heroView.at(x, y)), xs = q.map(c => c[0]), ys = q.map(c => c[1]);
+      const b = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+      const z = wide ? 74 : Math.min(38, gapR * .56);
+      /* held from outside the paper: lime on white would not read */
+      const l = s.left - 16, r = s.right + 16, t = b.top - 14, u = b.bottom + 8, c = wide ? 20 : 12;
+      return [[[l + c, t], [l - c * .4, t], [l - c * .4, u], [l + c, u]].map(([x, y]) => [Math.min(x, s.left - 5), y]),
+        [[r - c, t], [r + c * .4, t], [r + c * .4, u], [r - c, u]].map(([x, y]) => [Math.max(x, s.right + 5), y]),
+        tick(s.right + (wide ? 54 : (vw - s.right - z) / 2 + 8), (b.top + b.bottom) / 2, z)];
+    }
+    return [];
+  };
   const heroPose = () => {
     const A = heroView.anchors;
     if (!A || !heroView.at) return P.hero;
-    const f = A.frames[Math.max(0, Math.min(A.frames.length - 1, heroView.frame))];
-    const vw = innerWidth, vh = innerHeight, small = vw < 761;
-    const [sl, sr] = f.s.map(([x, y]) => heroView.at(x, y));
-    const ends = [.6, .4, .78, .24].map(t => [sl[0] + (sr[0] - sl[0]) * t, sl[1] + (sr[1] - sl[1]) * t]);
-    /* in low from the right edge, flattening out at slot height so each one slides in along the tear bar */
-    let want = ends.map((e, k) => [
-      [vw * 1.04, e[1] - vh * (small ? .12 + .03 * k : .3 - .06 * k)],
-      [vw * (.93 - .02 * k), e[1] - vh * (small ? .02 : .05 - .012 * k)],
-      [e[0] + vw * (small ? .16 : .1 + .02 * k), e[1] + vh * (k % 2 ? .008 : -.006)],
-      e
-    ]);
-    const qr = !!(f.qo && heroView.stage === 3);
-    if (qr) {
-      const q = f.q.map(([x, y]) => heroView.at(x, y));
-      const xs = q.map(c => c[0]), ys = q.map(c => c[1]);
-      const b = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-      want = corners(b, 10, (b.right - b.left) * .24);
-    }
-    /* glide between the feed and the scanner; otherwise follow the slot exactly, so nothing lags the scrub */
-    if (qr !== hq) { hq = qr; settle = 0; }
-    settle = Math.min(1, settle + .025);
-    hm = ease2(hm, want, settle < 1 ? .14 : 1);
-    const even = [0, 1, 2, 3].map(k => .95 / LOOKA(k));
-    return qr
-      ? { ps: hm.map(N), sw: [0, 0, 0, 0], pu: [0, 0, 0, 0], tw: [0, 0, 0, 0], al: even, wd: [1, 1, 1, 1].map((w, k) => .9 / LOOKW(k)), dim: 1 }
-      : { ps: hm.map(N), sw: [.4, .5, .6, .7], pu: [2, 2, 1, 1], tw: [.35, .45, .55, .65], al: [1, 1, 1, 1], wd: [1, 1, 1, 1], dim: 1 };
+    const f = A.frames[Math.max(0, Math.min(A.frames.length - 1, heroView.frame))], s = heroView.slip(), now = performance.now();
+    /* the code is framed only once it is out of the slot */
+    const stage = heroView.stage === 3 && !f.qo ? 2 : heroView.stage === 1 && s.full < 80 ? 0 : heroView.stage;   // and nothing to sign before there is paper
+    if (stage !== hs.on) hs = { on: stage, was: hs.on, t: now };
+    /* the last picture goes out before the next one is drawn, stroke by stroke */
+    const el = (now - hs.t) / 1000, old = el < .22, st = old ? hs.was : hs.on;
+    const mark = heroMark(st, f, s), feed = heroFeed(f, s.push), done = Math.max(0, Math.min(1, hs.on === 3 ? el * 2.2 : hs.was === 3 ? 1 - el * 2.2 : 0));
+    const o = 7, up = (x0, x1) => { const t = s.bottom - s.full; return [[x0, s.bottom - 14], [x0, s.bottom - s.full * .45], [x0, s.bottom - s.full * .7], [x1, t]]; };
+    const cs = done >= .5 ? [up(s.right + o, s.tr + o), up(s.left - o, s.tl - o), feed[2], feed[3], ...mark] : [...feed, ...mark];
+    const fed = done >= .5;
+    return inkPose(cs, {
+      al: k => k > 3 ? (old ? 1 - el / .22 : 1) : fed ? (k < 2 ? .6 : 0) : [1, .8, .55, .35][k] * (1 - done * 2),
+      wd: k => k > 3 ? 1.15 : fed ? .8 : [1.25, .8, .6, .45][k],
+      pu: k => k > 3 ? 0 : fed ? 1 : [2, 2, 1, 1][k], tw: k => k > 3 || fed ? 0 : [.35, .45, .55, .65][k], sw: k => k > 3 || fed ? 0 : [.4, .5, .6, .7][k],
+      dr: k => k > 3 ? (old ? 1 : (el - .22) * 2.6 - (k - 4) * (st === 1 ? .34 : .2)) : fed ? done * 2 - 1 : 1 });
   };
+
+  /* narrow anatomy: a leader line climbs the gutter from the explanation to the part of the slip it is about, and two
+     brackets hold that part from outside the paper */
+  let bm = null;
+  const bracket = () => {
+    const li = $('#an-list li.is-on'), hl = $('#an-hl'), pp = $('#an-paper'), wr = $('.an-paper-wrap');
+    if (!li || !hl || !pp) return P.left;
+    const a = li.getBoundingClientRect(), b = hl.getBoundingClientRect(), r = pp.getBoundingClientRect(), w = wr.getBoundingClientRect();
+    const t = Math.max(b.top, w.top + 6), bt = Math.max(t + 20, Math.min(b.bottom, w.bottom - 6)), y = (t + bt) / 2, below = a.top > bt;
+    const x0 = Math.max(5, r.left - 9), x1 = Math.min(innerWidth - 5, r.right + 9), c = 9;
+    const want = [
+      below ? [[a.left, a.bottom], [a.left, a.top - 20], [x0 - c * 1.4, bt + 40], [x0, y]]
+        : [[a.left + a.width * .55, a.top + 14], [x0 - 46, a.top + 14], [x0 - 60, y], [x0, y]],
+      [[x0 + 7, t], [x0 - c, t], [x0 - c, bt], [x0 + 7, bt]], [[x1 - 7, t], [x1 + c, t], [x1 + c, bt], [x1 - 7, bt]]
+    ];
+    bm = ease2(bm, want, .18);
+    return inkPose(bm, { al: [.9, 1, 1], wd: [.9, 1.3, 1.3], pu: [2, 0, 0] });
+  };
+
+  /* numbers: the thread lies down as one line under each row of them */
+  const tally = () => {
+    const c = $$('.stat').map(el => el.getBoundingClientRect()), n = $$('.stat b').map(el => el.getBoundingClientRect());
+    if (!c.length) return P.gone;
+    const rows = new Map();                              // four in a row, or two and two on a phone
+    c.forEach((r, i) => { const y = Math.round(n[i].bottom + 3), q = rows.get(y); rows.set(y, [q ? q[0] : r.left, r.right - 12]); });
+    return inkPose([...rows].map(([y, [x0, x1]]) => seg([x0, y], [x1, y])), { al: .9, wd: 1.1, pu: 2 });
+  };
+
+  /* spec: the light reads down the edge of the slip and hops in to the line it has reached */
+  const slipLis = $$('.slip li');
+  let sy = null, nowLi = null;
+  const reader = () => {
+    const s = box('.slip'); if (!s) return P.gone;
+    const y = Math.max(s.top + 60, Math.min(s.bottom - 90, innerHeight * .55));
+    sy = sy == null || Math.abs(sy - y) > 400 ? y : sy + (y - sy) * .2;
+    let li = null;
+    for (const el of slipLis) { const r = el.getBoundingClientRect(); if (r.top <= y && r.bottom > y) { li = el; break; } }
+    if (li !== nowLi) { nowLi && nowLi.classList.remove('is-now'); li && li.classList.add('is-now'); nowLi = li; }
+    const x = Math.min(innerWidth - 6, s.right + (innerWidth < 761 ? 8 : 22)), t = Math.min(s.top - 40, sy - 80);
+    return inkPose([seg([x, t], [x, sy]), [[x, sy - 60], [x, sy - 10], [x, sy], [s.right - 14, sy]]], { al: [.9, 1], wd: [1.1, 1.3], pu: [2, 0] });
+  };
+  /* behind the lime card, out underneath it, and to rest under the name */
+  const behind = () => { const g = box('.goko'); if (!g) return P.gone;
+    const x = g.left + g.width * .86; return inkPose([[[x, g.top - 30], [x, g.top + g.height * .4], [x, g.bottom - 80], [x, g.bottom + 60]]], { pu: 1 }); };
+  const rest = () => { const w = box('.foot-wm'), g = box('.goko'); if (!w) return P.floor;
+    const y = w.bottom - 1, x = g ? g.left + g.width * .86 : innerWidth * .86;
+    return inkPose([[[x, g ? g.bottom - 20 : w.top - 200], [x, w.top], [Math.min(innerWidth - 8, w.right), y], [w.left + w.width * .55, y]], seg([w.left + w.width * .56, y], [w.left, y])], { wd: [1.2, 1.2], pu: [2, 1] }); };
+
   const PLAN = [
     ['#hero', heroPose],
-    ['#anatomy', arrow],
+    ['#anatomy', () => innerWidth < 1081 ? bracket() : arrow()],
     ['#code', runRail ? runPose : P.left],
     ['.mcp', mcpPose],
     ['#notes', notesBar ? rail(notesBar, () => ui.notes) : P.out],
-    ['.stats', P.right], ['#features', P.right], ['.goko', P.gone], ['.foot', P.floor]
+    ['.stats', tally], ['#features', reader], ['.goko', behind], ['.foot', rest]
   ];
   const LOOK = [
     { width: 1.25, alpha: 1, sway: .022, speed: .06, pulses: 2, twist: 9 },
@@ -444,9 +525,18 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
   ];
   const get = q => typeof q === 'function' ? q() : q;
 
-  let tops = [];
+  let tops = [], spans = [];                             // spans: the scroll range in which each section's picture unfolds
   const measure = () => {
-    tops = PLAN.map(([sel]) => { const el = $(sel); return el ? el.getBoundingClientRect().top + scrollY : Infinity; });
+    const vh = innerHeight, last = document.documentElement.scrollHeight - vh;
+    const rs = PLAN.map(([sel]) => { const el = $(sel), b = el && el.getBoundingClientRect(); return b ? [b.top + scrollY, b.height] : [Infinity, 0]; });
+    tops = rs.map(q => q[0]);
+    spans = [];
+    rs.forEach(([top, h], j) => {
+      /* full-screen scenes are ready the moment they pin; shorter ones just before they are centred */
+      const pin = h > 1.8 * vh && $(PLAN[j][0]).querySelector('.an-pin,.run-pin,.notes-pin');
+      const end = Math.min(last - 4, pin ? top : h > vh ? top - .15 * vh : top - (vh - h) / 2 - .06 * vh);
+      spans.push([Math.min(end - .2 * vh, Math.max(end - (pin ? .55 : .42) * vh, j ? spans[j - 1][1] : 0)), end]);
+    });
   };
   measure();
   addEventListener('resize', measure);
@@ -475,34 +565,43 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null };
     };
   };
   const lv = (a, b, e) => a.map((v, k) => lerp(v, b[k], e));
-  const mix = (A, B, e) => {
+  const blend = (A, B, e) => ({
+    ps: A.ps.map((s, k) => s.map((q, i) => [lerp(q[0], B.ps[k][i][0], e), lerp(q[1], B.ps[k][i][1], e)])),
+    sw: lv(A.sw, B.sw, e), al: lv(A.al, B.al, e), wd: lv(A.wd, B.wd, e), tw: lv(A.tw, B.tw, e), tn: lv(A.tn, B.tn, e), dr: lv(A.dr, B.dr, e),
+    dim: lerp(A.dim, B.dim, e), fill: e > .6 ? B.fill : A.fill, pu: e > .5 ? B.pu : A.pu
+  });
+  /* Between two sections the picture folds up into one braided thread that runs from where the last section ended to where
+     the next begins, and unfolds there: the same light all the way down. */
+  const mix = (A, B, t) => {
     A = norm(A); B = norm(B);
-    return {
-      ps: A.ps.map((s, k) => s.map((q, i) => [lerp(q[0], B.ps[k][i][0], e), lerp(q[1], B.ps[k][i][1], e)])),
-      sw: lv(A.sw, B.sw, e), al: lv(A.al, B.al, e), wd: lv(A.wd, B.wd, e), tw: lv(A.tw, B.tw, e), tn: lv(A.tn, B.tn, e), dr: lv(A.dr, B.dr, e),
-      dim: lerp(A.dim, B.dim, e),
-      fill: e > .6 ? B.fill : A.fill,
-      pu: e > .5 ? B.pu : A.pu
-    };
+    if (t >= 1) return B;
+    const a = A.ps[0][3], b = B.ps[0][0], dy = b[1] - a[1];
+    const M = [a, [a[0], a[1] + dy * .55 + .04], [b[0], b[1] - dy * .55 - .04], b];
+    const T = { ps: LOOK.map(() => M), sw: LOOK.map(() => .3), al: LOOK.map((_, k) => k < 3 ? [1, .7, .5][k] / LOOK[k].alpha : 0),
+      wd: LOOK.map((_, k) => [1.3, .8, .6][k] / LOOK[k].width || 1), tw: LOOK.map((_, k) => k < 3 ? .8 : 0), tn: LOOK.map(() => 1.6),
+      dr: LOOK.map(() => 1), dim: 1, fill: 0, pu: LOOK.map((_, k) => k < 3 ? 2 : 0) };
+    return t < .5 ? blend(A, T, ease(t * 2)) : blend(T, B, ease(t * 2 - 1));
   };
 
   function pose() {
-    const y = scrollY, vh = VH();
-    let cur = norm(get(PLAN[0][1]));
+    const y = scrollY;
+    let cur = null, j0 = 0;
     for (let j = 1; j < PLAN.length; j++) {
-      const t = Math.max(0, Math.min(1, (y - (tops[j] - .55 * vh)) / (.55 * vh)));
+      const t = Math.max(0, Math.min(1, (y - spans[j][0]) / (spans[j][1] - spans[j][0])));
       if (t <= 0) break;
-      cur = mix(cur, get(PLAN[j][1]), ease(t));
+      j0 = j;
+      cur = t >= 1 ? null : mix(cur || get(PLAN[j - 1][1]), get(PLAN[j][1]), t);
     }
+    cur = cur || norm(get(PLAN[j0][1]));
     const small = innerWidth < 761;
     return LOOK.map((l, k) => Object.assign({}, l, {
       p: cur.ps[k],
       sway: l.sway * cur.sw[k],
-      width: l.width * cur.wd[k] * (small ? .7 : 1),
+      width: l.width * cur.wd[k] * (small ? 1.5 : 1),
       twist: l.twist * cur.tw[k] * (small ? .6 : 1),
       turns: 1.4 * cur.tn[k],
       draw: cur.dr[k],
-      alpha: l.alpha * cur.al[k] * cur.dim * (small ? .7 : 1),
+      alpha: l.alpha * cur.al[k] * cur.dim * (small ? .9 : 1),
       fill: k === 0 ? cur.fill : 0,
       pulses: cur.pu[k] ?? l.pulses,
       phase: k * 1.7
@@ -674,11 +773,142 @@ const hero = (() => {
     });
   }
 
+  /* the camera: at rest the whole printer is in view; as the slip feeds out it closes in until the paper is as wide as
+     .hero-close and the slot sits on its bottom edge. Both boxes are plain CSS, so each breakpoint frames its own shot. */
+  const pin = $('.hero-pin'), restEl = $('.hero-rest'), closeEl = $('.hero-close');
+  const AW = 900, AH = 1125;                             // the space the anchors and the paper data are in
+  let dpr = 1, rest = null, close = null, org = [0, 0], cam = null, prog = 0;
+  const rectOf = el => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+
   function size() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
+    rest = rectOf(restEl); close = rectOf(closeEl); org = [canvas.offsetLeft, canvas.offsetTop];
     draw(want, true);
+  }
+
+  /* scale and offset (css px inside the pin) that put frame k where the camera wants it */
+  const push = () => { const e = Math.max(0, Math.min(1, (prog - .03) / .42)); return e * e * (3 - 2 * e); };
+  function shoot(k) {
+    const s0 = Math.min(rest.w / AW, rest.h / AH), x0 = rest.x + (rest.w - AW * s0) / 2, y0 = rest.y + rest.h - AH * s0;
+    const f = heroView.anchors && heroView.anchors.frames[k];
+    const e = f ? push() : 0;
+    if (!e) return { s: s0, x: x0, y: y0 };
+    const sx = (f.s[0][0] + f.s[1][0]) / 2 * AW, sy = (f.s[0][1] + f.s[1][1]) / 2 * AH;
+    const s1 = close.w / ((f.s[1][0] - f.s[0][0]) * AW * .845);          // the paper is .845 of the slot
+    const s = s0 * Math.pow(s1 / s0, e);
+    const px = x0 + sx * s0, py = y0 + sy * s0;
+    return { s, x: px + (close.x + close.w / 2 - px) * e - sx * s, y: py + (close.y + close.h - py) * e - sy * s };
+  }
+
+  /* The render's own print is ~200px wide and turns to mush in close-up. data/hero-paper.json has the paper's edges, the
+     feed and the light on it for every frame (measured from the frames), so the same slip is re-inked on top, sharp. */
+  let paper = null, ink = null, shade = null, cuts = [];   // cuts: blank gaps between printed lines, the only places the slip may be split
+  const LEN = 2.459;
+  let INK = 600;                                         // ink pixels across: as many as the close-up shows, so it is never resampled much
+  const at = (a, t) => { const i = Math.min(a.length - 2, Math.floor(t * (a.length - 1))), u = t * (a.length - 1) - i; return a[i] + (a[i + 1] - a[i]) * u; };
+
+  function inkSlip(R) {
+    INK = Math.max(360, Math.min(800, Math.round(close.w * dpr * 1.06)));
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = INK; c.height = Math.ceil(INK * LEN);
+    g.scale(INK, INK);
+    g.fillStyle = '#17191a'; g.textBaseline = 'middle';
+    const L = .055, Rr = .935, money = n => Number(n).toFixed(2);
+    const used = [[1.88, 2.31]];                         // the QR
+    const put = (t, v, size, align = 'center', w = 500, a = 1, sp = 0) => {
+      used.push([v - size * .56, v + size * .6]);
+      g.save(); g.globalAlpha = a; g.scale(.01, .01);           // canvas fonts need sizes above 1px
+      g.font = `${w} ${size * 100}px "JetBrains Mono",ui-monospace,monospace`;
+      if ('letterSpacing' in g) g.letterSpacing = sp * 100 + 'px';
+      g.textAlign = align;
+      g.fillText(t, (align === 'left' ? L : align === 'right' ? Rr : (L + Rr) / 2) * 100, v * 100);
+      g.restore();
+    };
+    const row = (l, r, v, size = .038, w = 500) => { put(l, v, size, 'left', w); put(r, v, size, 'right', w); };
+    const rule = (v, dash) => { used.push([v - .004, v + .008]); g.fillStyle = '#17191a'; for (let x = L; x < Rr; x += dash ? .018 : 1) g.fillRect(x, v, dash ? .01 : Rr - L, .0032); };
+    const name = R.seller.name.toUpperCase().split(' '), cutAt = name.length - 1;
+    put(name.slice(0, cutAt).join(' '), .045, .041, 'center', 700); put(name.slice(cutAt).join(' '), .092, .041, 'center', 700);
+    put('TIN ' + R.seller.tin, .134, .034); put(R.seller.address, .173, .034);
+    rule(.22); put(R.title, .279, .05, 'center', 700, 1, .008); rule(.336);
+    const [d, t] = R.receiptDate.split('T');
+    [['Invoice No', R.invoiceNo], ['Date', d.split('-').reverse().join('/') + ' ' + t.slice(0, 5)], ['Device ID', R.device.id],
+      ['Device serial', R.device.serial], ['Fiscal day No', R.fiscalDayNo],
+      ['Receipt No', R.receiptCounter + '/' + String(R.receiptGlobalNo).padStart(6, '0')]].forEach(([l, r], i) => row(l, String(r), .386 + i * .053));
+    rule(.72, 1);
+    R.lines.forEach((l, i) => { const v = .784 + i * .1255; row(l.name, money(l.qty * l.price) + ' ' + l.taxCode, v); put(`${l.qty} x ${money(l.price)}`, v + .05, .032, 'left', 500, .75); });
+    rule(1.155, 1);
+    const x = R.taxes[0]; row(x.name + ' sales', money(x.sales), 1.216); row(x.name + ' tax', money(x.tax), 1.269);
+    row('TOTAL ' + R.currency, money(R.total), 1.353, .049, 700);
+    row(R.payments[0].moneyType, money(R.payments[0].amount), 1.427); row('Change', money(R.change), 1.482);
+    rule(1.545, 1);
+    put('Verification code', 1.607, .036); put(R.verificationCode, 1.681, .058, 'center', 700);
+    put('You can verify this receipt manually at', 1.767, .029, 'center', 500, .8); put(R.qrUrl, 1.808, .029, 'center', 500, .8);
+    put('THANK YOU', 2.353, .029, 'center', 500, .8, .006);
+    if (window.qrcode) {
+      const q = qrcode(0, 'M'); q.addData(R.qrData); q.make();
+      const n = q.getModuleCount(), m = .392 / n, qx = (L + Rr) / 2 - .196;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      for (let y = 0; y < n; y++) for (let c2 = 0; c2 < n; c2++) if (q.isDark(y, c2)) {
+        const a = Math.round((qx + c2 * m) * INK), b = Math.round((1.899 + y * m) * INK);
+        g.fillRect(a, b, Math.round((qx + (c2 + 1) * m) * INK) - a, Math.round((1.899 + (y + 1) * m) * INK) - b);
+      }
+    }
+    used.sort((p, q) => p[0] - q[0]);
+    cuts = [];
+    let end = used[0][1];
+    for (const [p, q] of used) {
+      if (p > end + .002 && (end + p) / 2 - (cuts.at(-1) || 0) > .085) cuts.push((end + p) / 2);
+      end = Math.max(end, q);
+    }
+    return c;
+  }
+
+  ready.then(async () => {
+    try {
+      const [P, R] = await Promise.all([fetch('data/hero-paper.json').then(r => r.json()), FiscalReceipt.load()]);
+      await Promise.all([500, 700].map(w => document.fonts.load(`${w} 20px "JetBrains Mono"`)));
+      const raw = atob(P.shade), [gx, gy] = P.grid;
+      shade = P.frames.map((_, j) => {
+        const c = document.createElement('canvas'); c.width = gx; c.height = gy;
+        const g = c.getContext('2d'), d = g.createImageData(gx, gy), o = j * gx * gy * 3;
+        for (let i = 0; i < gx * gy; i++) { for (let ch = 0; ch < 3; ch++) d.data[i * 4 + ch] = raw.charCodeAt(o + i * 3 + ch); d.data[i * 4 + 3] = 255; }
+        g.putImageData(d, 0, 0);
+        return c;
+      });
+      ink = inkSlip(R); paper = P;
+      draw(want, true);
+    } catch (e) {}                                       // the render's own print stays
+  });
+
+  /* the slip in strips: each one is a small affine patch between the two paper edges */
+  function lay(k) {
+    const F = paper && paper.frames[k - paper.first];
+    if (!F) return;
+    const [top, slot, tilt0, tilt1, a, b] = F, xl = F.slice(6, 12), xr = F.slice(12, 18), span = slot - top;
+    const feed = y => a / 1e3 * y + b / 1e6 * y * y, sh = shade[k - paper.first];
+    const tail = span - 5, S = cam.s * dpr;
+    /* where a gap sits on the paper: feed() solved for y */
+    const A = a / 1e3, B = b / 1e6, where = v => Math.abs(B) < 1e-9 ? v / A : (Math.sqrt(Math.max(0, A * A + 4 * B * v)) - A) / (2 * B);
+    const head = Math.min(7, where(.018));               // below the torn edge, above the first line of print
+    if (tail - head < 6) return;
+    const ys = [head, ...cuts.map(where).filter(y => y > head + 3 && y < tail - 3), tail], n = ys.length - 1;
+    ctx.save();
+    ctx.imageSmoothingQuality = 'low';
+    for (let i = 0; i < n; i++) {
+      const y0 = ys[i], y1 = ys[i + 1], v0 = feed(y0), v1 = Math.min(LEN, feed(y1));
+      if (v1 - v0 < .001) break;
+      const l0 = at(xl, y0 / span) + 1.5, r0 = at(xr, y0 / span) - 1.5, l1 = at(xl, y1 / span) + 1.5, t = tilt0 + (tilt1 - tilt0) * y0 / span;
+      const lap = i < n - 1 ? .6 / S : 0, h = y1 - y0;    // strips overlap by a hair so no seam shows
+      /* unit square -> patch */
+      const m = [(r0 - l0) * S, t * S, (l1 - l0) * S, h * S, ((l0 * cam.s + cam.x - org[0]) * dpr), ((top + y0 - t / 2) * cam.s + cam.y - org[1]) * dpr];
+      ctx.setTransform(...m);
+      const gh = sh.height, g0 = Math.max(0, Math.min(gh - 1.01, y0 / span * gh - .5)), g1 = Math.max(g0 + .01, Math.min(gh - 1, y1 / span * gh - .5));
+      ctx.drawImage(sh, .5, g0 + .5, sh.width - 1, g1 - g0, 0, 0, 1, 1 + lap / h);
+      ctx.drawImage(ink, 0, v0 * INK, INK, Math.min(ink.height - v0 * INK, (v1 - v0) * INK * (1 + lap / h)), 0, 0, 1, 1 + lap / h);
+    }
+    ctx.restore();
   }
 
   /* nearest loaded frame, so a fast scroll never paints a blank */
@@ -690,17 +920,36 @@ const hero = (() => {
     return -1;
   }
 
+  /* the slip feeds up under the nav and, on wide screens, the printer sinks into the floor. Erased here rather than with a
+     CSS mask, which would make the browser re-composite the whole canvas on every scrolled frame. */
+  let veil = null;
+  function fade() {
+    const w = canvas.width, h = canvas.height, y0 = 46 * dpr, y1 = 92 * dpr;
+    if (!veil || veil.h !== h) {
+      const a = ctx.createLinearGradient(0, y0, 0, y1), b = ctx.createLinearGradient(0, h * .88, 0, h);
+      a.addColorStop(0, '#000'); a.addColorStop(1, 'transparent'); b.addColorStop(0, 'transparent'); b.addColorStop(1, 'rgba(0,0,0,.8)');
+      veil = { h, a, b };
+    }
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = veil.a; ctx.fillRect(0, 0, w, y1);
+    if (innerWidth > 760) { ctx.fillStyle = veil.b; ctx.fillRect(0, h * .88, w, h * .12 + 1); }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  let shown = -1;
   function draw(i, force) {
     want = i;
     const k = nearest(i);
-    if (k < 0 || (k === current && !force && canvas.dataset.drawn)) return;
-    current = k;
+    if (k < 0 || !rest || (k === current && shown === prog && !force && canvas.dataset.drawn)) return;
+    current = k; shown = prog;
     heroView.frame = k;
-    const im = imgs[k], cw = canvas.width, ch = canvas.height;
-    const s = Math.min(cw / im.width, ch / im.height);
-    const w = im.width * s, h = im.height * s;
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(im, (cw - w) / 2, ch - h, w, h);
+    cam = shoot(k);
+    const im = imgs[k];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = cam.s * dpr > 1 ? 'low' : 'high';     // enlarging gains nothing from the slow filter
+    ctx.drawImage(im, (cam.x - org[0]) * dpr, (cam.y - org[1]) * dpr, AW * cam.s * dpr, AH * cam.s * dpr);
+    lay(k);
+    fade();
     canvas.dataset.drawn = 1;
   }
 
@@ -712,17 +961,24 @@ const hero = (() => {
     size();
   });
 
-  /* render space (0..1 of the frame, y down) to viewport px: the frame is drawn contained and bottom-aligned */
+  /* render space (0..1 of the frame, y down) to viewport px, through the camera */
   fetch('data/hero-anchors.json').then(r => r.ok ? r.json() : null).then(a => {
     if (!a) return;
-    heroView.at = (nx, ny) => {
-      const r = canvas.getBoundingClientRect(), s = Math.min(r.width / a.w, r.height / a.h);
-      return [r.left + (r.width - a.w * s) / 2 + nx * a.w * s, r.bottom - a.h * s + ny * a.h * s];
+    const px = (x, y) => { const r = pin.getBoundingClientRect(); return [r.left + cam.x + x * cam.s, r.top + cam.y + y * cam.s]; };
+    heroView.at = (nx, ny) => px(nx * AW, ny * AH);
+    /* the visible slip as a box in viewport px, for the strands to keep clear of */
+    heroView.slip = () => {
+      const f = a.frames[heroView.frame], w = (f.s[1][0] - f.s[0][0]) * AW * .845, mx = (f.s[0][0] + f.s[1][0]) / 2 * AW;
+      const [l, t] = px(mx - w / 2, Math.min(f.l[0][1], f.l[1][1]) * AH), [r, b] = px(mx + w / 2, (f.s[0][1] + f.s[1][1]) / 2 * AH);
+      return { left: l, right: r, top: Math.max(t, 64), bottom: b, width: r - l, height: b - Math.max(t, 64), full: b - t, push: push(),
+        tl: px(f.l[0][0] * AW, 0)[0], tr: px(f.l[1][0] * AW, 0)[0] };
     };
     heroView.anchors = a;
+    if (!cam) cam = shoot(0);                            // on a slow link this lands before the first frame does
+    draw(want, true);
   }).catch(() => {});
 
-  return { frame: p => draw(Math.round(p * (FRAMES - 1))), loaded: () => loaded, COARSE, FRAMES };
+  return { frame: p => { prog = p; draw(Math.round(Math.min(1, p / .88) * (FRAMES - 1))); }   /* done at 88%: a beat on the finished slip */, loaded: () => loaded, COARSE, FRAMES };
 })();
 
 /* ---------------------------------------------------------------- hero: copy stages */

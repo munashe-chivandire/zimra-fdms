@@ -211,7 +211,11 @@ main{overflow-x:clip}
 .hero-pin{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
 .hero-glow{position:absolute;right:4vw;bottom:-18vh;width:56vw;height:70vh;pointer-events:none;
   background:radial-gradient(closest-side,rgba(198,255,61,.12),rgba(198,255,61,.03) 55%,transparent 75%)}
-.hero-canvas{position:absolute;right:max(0px,calc((100vw - var(--max))/2 - 40px));top:72px;width:min(58vw,940px);height:calc(100% - 204px);translate:3vw 0}
+.hero-canvas{position:absolute;left:36%;top:0;width:64%;height:100%}
+/* never drawn: where the printer stands at rest, and where the slip ends up when the camera has closed in (home.js) */
+.hero-rest,.hero-close{position:absolute;visibility:hidden;pointer-events:none}
+.hero-rest{right:calc(max(0px,(100vw - var(--max))/2 - 40px) - 3vw);top:72px;width:min(58vw,940px);height:calc(100% - 204px)}
+.hero-close{--w:clamp(260px,calc((90svh - 90px)/2.24),400px);width:var(--w);left:calc(73vw - var(--w)/2);top:0;height:90%}
 /* desktop has no floor overlay: it sat over the page-wide strips and cut them off at the hero's bottom edge.
    The same fade is done on the hero's own layers instead (the pattern mask, and the printer mask just below),
    so the lines run bright over it. Mobile turns the overlay back on because the copy sits over the printer. */
@@ -660,16 +664,22 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .spec{grid-template-columns:minmax(0,1fr)}
   .spec-head{position:static}
 }
+@media (max-width:1080px){
+  .hero-close{--w:clamp(200px,33vw,340px);left:calc(77vw - var(--w)/2)}
+}
 @media (max-width:760px){
   body{font-size:16px}
   .nav .btn-ink{display:none}
   .hero{height:300vh}
   .nav-in{height:64px}
-  .hero-canvas{left:0;right:0;width:100%;top:64px;bottom:auto;height:44%}
+  .hero-canvas{left:0;width:100%;height:72%}
+  .hero-rest{left:0;right:0;width:100%;top:64px;height:44%}
+  .hero-close{--w:min(46vw,350px);left:calc(50% - var(--w)/2);height:auto;bottom:max(290px,34%)}
   .hero-glow{left:-20vw;right:-20vw;width:auto;top:10vh;bottom:auto;height:60vh}
   .hero-plate{object-position:72% top;opacity:.8}
   .hero-copy{left:var(--gut);right:var(--gut);width:auto;top:auto;bottom:168px;display:grid;align-items:end}
-  .hero-floor{display:block;height:62%;background:linear-gradient(to top,var(--bg) 46%,transparent)}
+  .hero-floor{display:block;height:38%;background:linear-gradient(to top,var(--bg) 55%,transparent)}
+  .stage:not([data-stage="0"]){translate:0 104px}     /* the quotes are gone by then: the copy takes their place */
   .voices{bottom:14px;gap:8px}
   .voices-label::after{content:none}
   .tw{width:260px}
@@ -677,7 +687,7 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .stage{gap:16px}
   .display{font-size:clamp(38px,11vw,58px)}
   #headline{font-size:clamp(38px,11vw,58px)}
-  .hero-canvas{translate:none}
+  .hero-close{--w:min(66vw,270px)}
   .stage h2.display{font-size:clamp(48px,14vw,72px)}
   .stage .lede{font-size:15px}
   .stage[data-stage="0"] .lede{display:none}
@@ -732,14 +742,17 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   .note{padding:20px;gap:10px;min-height:min(60svh,560px)}
   .notes-pin{padding-top:64px}
   .notes-bar{margin-top:20px}
-  .hero-canvas{height:31%}
+  .hero-rest{height:31%}
 }
 /* phones on their side: one column of copy, one of picture, and nothing taller than the pin */
 @media (max-width:1080px) and (max-height:520px) and (orientation:landscape){
   .nav-in{height:56px}
   .stage[data-stage="0"] .lede,.an-head .lede{display:none}
   .voices{visibility:hidden}               /* keeps its width, so the marquee is ready when the phone turns upright */
-  .hero-canvas{left:auto;right:0;width:50vw;top:56px;height:calc(100% - 56px)}
+  .hero-canvas{left:40%;width:60%;height:100%}
+  .hero-rest{left:auto;right:0;width:50vw;top:56px;height:calc(100% - 56px)}
+  .hero-close{--w:clamp(180px,28vw,240px);left:calc(73vw - var(--w)/2);bottom:26px}
+  .stage:not([data-stage="0"]){translate:none}
   .hero-copy{left:var(--gut);right:auto;width:50vw;top:56px;bottom:44px;align-items:center}
   .hero-floor{display:none}
   .stage{gap:12px}
@@ -769,6 +782,10 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
 }
 /* the floor fade, applied to the printer itself so nothing covers the strips */
 @media (min-width:761px){
-  .hero-canvas{-webkit-mask:linear-gradient(#000 74%,rgba(0,0,0,.2));mask:linear-gradient(#000 74%,rgba(0,0,0,.2))}
   .hero-glow{-webkit-mask:linear-gradient(#000 55%,transparent 95%);mask:linear-gradient(#000 55%,transparent 95%)}
 }
+/* the line of the spec slip the light has reached */
+.slip li{position:relative}
+.slip li::before{content:"";position:absolute;inset:-7px -10px;border-radius:8px;background:rgba(198,255,61,.55);opacity:0;transition:opacity .35s;z-index:-1}
+.slip-in{isolation:isolate}
+.slip li.is-now::before{opacity:1}
