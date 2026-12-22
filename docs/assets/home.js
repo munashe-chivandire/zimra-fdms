@@ -114,19 +114,20 @@ function setMenu(open) {
 /* ---------------------------------------------------------------- copy */
 function wireCopy(btn, text, label = btn) {
   if (!btn) return;
+  const was = (label.querySelector('.bl') || label).textContent;
+  let back = 0;
   btn.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(typeof text === 'function' ? text() : text); } catch (e) { return; }
     /* keep the rolling-letter markup (buttons below) intact when swapping the word */
     const roll = label.querySelector('.bl');
     const set = t => roll ? (roll.innerHTML = [...t].map(c => `<i>${c}</i>`).join('')) : (label.textContent = t);
-    const was = (roll || label).textContent;
     set('Copied');
     btn.classList.add('ok');
-    setTimeout(() => { set(was); btn.classList.remove('ok'); }, 1600);
+    clearTimeout(back);
+    back = setTimeout(() => { set(was); btn.classList.remove('ok'); }, 1600);
   });
 }
 wireCopy($('#copy'), 'npm i zimra-fdms', $('#copy-label'));
-wireCopy($('#mcp-add'), 'claude mcp add zimra-fdms -- npx zimra-fdms mcp', $('#mcp-add-label'));
 
 /* ---------------------------------------------------------------- QR codes */
 /* The modules are dealt at random into a few dozen paths. Revealed one path at a time the code still seems to fill in
@@ -166,7 +167,7 @@ $$('.u[data-mk]').forEach(u => {
 /* Each section has a pose. Free poses are sweeps; UI poses read real element positions every frame, so the */
 /* strands become part of the interface: the run section's progress rail (the loader), the anatomy connector */
 /* from the active item to its highlight, the notes progress bar. Crossing a boundary morphs pose to pose. */
-const ui = { run: 0, notes: 0, step: 0, stepAt: 0 };
+const ui = { run: 0, notes: 0, step: 0, stepAt: 0, time: hasGsap ? 0 : 9 };
 /* the printer render, as the strips see it: per-frame anchors exported by Blender (design/hero/printer.py
    --anchors), the frame on screen, the copy stage, and a mapper from render space to viewport px */
 const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
@@ -262,54 +263,68 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
   const drop = (from, to) => [from, [from[0], from[1] + (to[1] - from[1]) * .6], [to[0], to[1] - (to[1] - from[1]) * .4], to];
 
   /* each step draws a picture in up to seven strands. Cards marked data-over get the strand on top; the rest hide it. */
+  const RUN_LEN = [5, 13, 3, 2, 19, 5, 11, 44];           // how long each field of the signing string is
   const SCENE = [
-    st => { const d = box('.node-dev', st), v = box('.node-srv', st), k = box('.lock', st); if (!d || !v || !k) return null;
-      const cx = k.left + k.width / 2, cy = k.top + k.height * .42, z = 64 * st.getBoundingClientRect().width / st.offsetWidth;   // padlock, drawn in light
-      const L = cx - z * .42, R = cx + z * .42, T = cy, B = cy + z * .62;
-      const a = [d.left + d.width * .35, d.top + d.height * .55], b = [v.left + v.width * .65, v.top + v.height * .55];
-      return [arch(cx, T, z * .56, z * .5), seg([L, T], [R, T]), seg([R, T], [R, B]), seg([R, B], [L, B]), seg([L, B], [L, T]),
-              C(a, [L - 8, T + z * .3], -60, -20), C(b, [R + 8, T + z * .3], -60, -20)]; },
+    st => { const r = $$('.tls-row', st).map(e => e.getBoundingClientRect()), k = box('.lock', st), c = box('.cfg', st); if (r.length < 4 || !k || !c) return null;
+      /* the handshake: four messages, each one crossing in its own direction as you scroll, then the lock lets the config through */
+      const out = r.map((b, i) => i % 2 ? seg([b.right, b.bottom], [b.left, b.bottom]) : seg([b.left, b.bottom], [b.right, b.bottom]));
+      const x = k.left + k.width / 2;
+      out.push(seg([x, r[3].bottom], [x, k.top]), seg([x, k.bottom], [x, c.top]));
+      out.dr = [.08, .22, .36, .5, .6, .68].map(t => (ui.time - t) / .12);
+      return out; },
     st => { const o = box('.odo', st); if (!o) return null;                                    // the day rising
       const cx = o.left + o.width / 2, base = o.bottom - o.height * .08, rx = o.width * .62, h = o.height * .62;
       return [arch(cx, base, rx * 2, h), seg([o.left - o.width * .3, base], [o.right + o.width * .3, base]),
               ...[-160, -125, -90, -55, -20].map(g => ray(cx, base, g, rx * 1.1, rx * 1.32, h / rx * 1.0))]; },
-    st => { const b = box('.cents-big', st), x = box('.c-bad s', st); if (!b || !x) return null;   // 12000 framed, the float crossed out
-      return [...corners(b, 18, 34), C([b.left, b.bottom + 8], [b.right, b.bottom - 2], 18, 12),
-              seg([x.left - 8, x.top - 8], [x.right + 8, x.bottom + 8]), seg([x.left - 8, x.bottom + 8], [x.right + 8, x.top - 8])]; },
-    st => { const c = $$('.chip', st), h = box('.hashbox', st); if (!c.length || !h) return null;  // every field drops into the hash
-      const pick = [0, 1, 2, 3, 4, 5, 6].map(i => c[Math.round(i * (c.length - 1) / 6)].getBoundingClientRect())
-        .sort((m, n) => (m.left + m.width / 2) - (n.left + n.width / 2));
-      const fx0 = h.left + h.width / 2, fy0 = h.top + h.height * .35;                // a funnel: every field meets at one point
-      return pick.map(r => drop([r.left + r.width / 2, r.bottom + 4], [fx0, fy0])); },
-    st => { const h = box('.hashbox', st), c = $$('.chip', st); if (!h || !c.length) return null;
-      /* SHA-256: the eight fields come in tangled (high twist, many turns: the mixing rounds) and are pulled into the
-         box; one clean, straight line leaves the other side. Messy in, one fixed-size digest out. */
-      const pick = [0, 1, 2, 3, 4].map(i => c[Math.round(i * (c.length - 1) / 4)].getBoundingClientRect())
-        .sort((m, n) => (m.left + m.width / 2) - (n.left + n.width / 2));
-      const cy = h.top + h.height / 2;
-      const ins = pick.map((r, i) => drop([r.left + r.width / 2, r.bottom + 4], [h.left + h.width * (.18 + i * .16), h.top + 6]));
-      return [...ins, seg([h.right - 10, cy], [h.right + 150, cy]), seg([h.left + 20, h.bottom + 10], [h.right - 20, h.bottom + 10])]; },
-    st => { const b = box('#bytes', st); if (!b) return null;
-      /* ECDSA: the device signs, so the strands write a signature across the DER bytes, stroke after stroke */
+    st => { const b = box('.cents-big', st); if (!b) return null;                                // the whole number, framed
+      return corners(b, 18, 34); },
+    st => { const c = $$('.chip', st), f = $$('#tape > span', st); if (!c.length || !f.length) return null;
+      /* every field drops onto its own place in the string */
+      const out = c.map((el, i) => { const r = el.getBoundingClientRect(), q = f[i].getClientRects()[0];
+        return drop([r.left + Math.min(r.width / 2, 60), r.bottom + 4], [q.left + Math.min(q.width / 2, 20), q.top]); });
+      /* a strand is bright only while its field is being written, so the finished string is left clean */
+      let n = 0;
+      const t = RUN_LEN.map(k => { const at = 3.28 + .5 * n / 102; n += k; return ui.time - at; });
+      out.dr = t.map(q => (q + .08) / .08);
+      out.al = t.map((q, i) => Math.max(.1, 1 - Math.max(0, q - .1 - RUN_LEN[i] * .004) / .08));
+      return out; },
+    st => { const b = $$('.sha-blk i', st).map(e => e.getBoundingClientRect()), c = box('.sha-core', st), h = box('.hashbox', st); if (b.length < 2 || !c || !h) return null;
+      /* bytes go in and cross over, one fixed-size digest comes out straight */
+      const q = b[1];
+      return [...[.08, .29, .5, .71, .92].map((t, i) => drop([q.left + q.width * t, q.bottom + 3], [c.left + c.width * [.3, .62, .5, .38, .7][i], c.top])),
+        ...[.4, .5, .6].map(t => seg([c.left + c.width * t, c.bottom], [h.left + h.width * t, h.top]))]; },
+    st => { const b = box('.pen', st); if (!b) return null;
+      /* ECDSA: the device signs, so the strands write a signature on the line, and the bytes below are what it says */
       const P = (u, v) => [b.left + u * b.width, b.top + v * b.height];
-      return [...signature(b), [P(.06, 1.1), P(.4, 1.24), P(.76, 1.02), P(1.05, .98)]]; },
-    st => { const a = box('.b27', st), b = box('.b28', st), c = box('.b29', st); if (!a || !b || !c) return null;
-      /* real links: an oval through each gap, reaching into both receipts. 27 and 29 are data-over, 28 is not, so each
-         link passes in front of one card and behind the next and the three read as interlocked. */
-      const y = a.top + a.height * .5, ry = a.height * .2;
-      const g1 = (a.right + b.left) / 2, g2 = (b.right + c.left) / 2;
-      const rx1 = (b.left - a.right) / 2 + 46, rx2 = (c.left - b.right) / 2 + 46;
-      const u = el => { const r = box(el); return r ? seg([r.left, r.bottom + 5], [r.right, r.bottom + 5]) : null; };
-      return [half(g1, y, rx1, ry, 0, -1), half(g1, y, rx1, ry, 0, 1), half(g2, y, rx2, ry, 0, -1), half(g2, y, rx2, ry, 0, 1),
-              u($('.b27 b', st)), u($('.b28 b', st)), u($('.b29 b', st))].filter(Boolean); },
-    st => { const q = box('#qr', st), v = box('.vbox b', st); if (!q || !v) return null;           // finder corners, a scan line, a tick
-      const y = q.top + q.height * (.5 + .44 * Math.sin(performance.now() / 700));
-      return [...corners(q, 12, q.width * .2), seg([q.left - 18, y], [q.right + 18, y]),
-              tick(v.right + 18, v.top + v.height * .5, v.height * .9), seg([v.left, v.bottom + 10], [v.right, v.bottom + 10])]; },
-    st => { const d = box('.closed b', st); if (!d) return null;                                 // closed: a tick that bursts
-      const sz = d.height * .9, tx = d.right + 30, ty = d.top + d.height * .55, cx = tx + sz * .45, cy = ty - sz * .1;
-      return [tick(tx, ty, sz), seg([d.left, d.bottom + 12], [tx + sz, d.bottom + 12]),
-              ...[-90, -18, 54, 126, 198].map(g => ray(cx, cy, g, sz * .85, sz * 1.15))]; }
+      const out = signature({ left: P(.28, 0)[0], top: P(0, .04)[1], width: b.width * .5, height: b.height * .84 });
+      out.wireTo = [b.left - 2, b.bottom];
+      return out; },
+    st => { const b = $$('.blk', st); if (b.length < 3) return null;
+      /* each hash is carried round the side into the next receipt's prev, and a link holds the two cards together.
+         28 and 30 are data-over, 29 is not, so every link passes in front of one card and behind the other. */
+      const r = b.map(e => e.getBoundingClientRect()), row = (i, c) => { const q = $(c, b[i]).getBoundingClientRect(); return q.top + q.height / 2; };
+      const out = [];
+      for (const i of [0, 1]) { const y0 = row(i, '.h'), y1 = row(i + 1, '.pv'), x = Math.max(4, r[i].left - 44);
+        out.push([[r[i].left, y0], [x, y0], [x, y1], [r[i + 1].left, y1]]); }
+      for (const i of [0, 1]) { const cy = (r[i].bottom + r[i + 1].top) / 2, ry = (r[i + 1].top - r[i].bottom) / 2 + 15, x = r[i].right - 46;
+        out.push([[x, cy - ry], [x - 17, cy - ry], [x - 17, cy + ry], [x, cy + ry]], [[x, cy - ry], [x + 17, cy - ry], [x + 17, cy + ry], [x, cy + ry]]); }
+      out.dr = [.26, .46, .3, .32, .5, .52].map(t => (ui.time - 6 - t) / .12);
+      out.off = ui.cut;
+      return out; },
+    st => { const q = box('#qr', st), v = box('#vcode2', st), l = box('.qrdata li:last-child', st); if (!q || !v || !l) return null;
+      const y = q.top + q.height * (.5 + .44 * Math.sin(performance.now() / 700));              // finder corners, a scan line, and the code going into the link
+      const out = [...corners(q, 12, q.width * .2), seg([q.left - 18, y], [q.right + 18, y]),
+              seg([v.left, v.bottom + 6], [v.right, v.bottom + 6]), drop([v.right - 30, v.bottom + 8], [l.left + l.width / 2, l.top])];
+      if (l.left < q.right) out.pop();                                                         // stacked: other parts of the link are in the way
+      out.dr = [.5, .54, .58, .62, .72, .52, .62].map(t => (ui.time - 7 - t) / .12);
+      return out; },
+    st => { const d = box('.closed b', st), t = $$('.rcpts span', st).map(e => e.getBoundingClientRect()), c = box('.ctrs', st); if (!d || t.length < 3 || !c) return null;
+      const tx = d.right + (innerWidth < 761 ? 12 : 24), sz = Math.min(d.height * .9, innerWidth - 10 - tx), ty = d.top + d.height * .55;                  // three receipts into the counters; closed gets its tick
+      const out = [...t.map((r, i) => drop([r.left + r.width / 2, r.bottom], [c.left + c.width * (.3 + .2 * i), c.top])),
+              seg([d.left, d.bottom + 12], [Math.min(tx + sz, innerWidth - 8), d.bottom + 12]), tick(tx, ty, sz)];
+      out.wireTo = [c.left, c.top + c.height / 2];
+      out.dr = [.16, .2, .24, .78, .82].map(t => (ui.time - 8 - t) / .1);
+      return out; }
   ];
 
   /* the code section is the hub: a seek bar of light right under the scene and up to seven strands drawing the
@@ -320,12 +335,12 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     const S = box('#run-stage');
     if (!S) return rail(runRail, () => ui.run)();
     const scenes = $$('#run-stage .sc');
-    const st = scenes[ui.step <= 3 ? ui.step : ui.step - 1];
+    const st = scenes[ui.step];
     const got = (st && SCENE[ui.step] && SCENE[ui.step](st)) || [];
     const cx = S.left + S.width / 2, cy = S.top + S.height / 2;
     const win = box('#run-win'), line = $('#runcode .l.is-on');
     const lr = line && win ? line.getBoundingClientRect() : null;
-    const start = got[0] ? got[0][0] : [S.left + 40, cy];
+    const start = got.wireTo || (got[0] ? got[0][0] : [S.left + 40, cy]);
     const wire = lr && innerWidth > 1080 ? [[win.right - 4, lr.top + lr.height / 2], [win.right + 70, lr.top + lr.height / 2],
       [start[0] - 90, start[1]], start] : null;
     /* stacked layouts put the step counter right under the stage: run the bar through the middle of the gap */
@@ -334,59 +349,41 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     const want = [
       seg([S.left + 20, yb], [S.right - 20, yb]),
       wire || seg([S.left + 20, yb], [S.right - 20, yb]),   // the running line of pos.ts, wired into the picture
-      seg([S.left + 20, yb], [S.right - 20, yb]),
+      got[7] || seg([S.left + 20, yb], [S.right - 20, yb]),
       ...[0, 1, 2, 3, 4, 5, 6].map(i => got[i] || [[cx, cy], [cx, cy], [cx, cy], [cx, cy]])
     ];
-    sm = ease2(sm, want, ui.step === 7 ? .35 : .12);
+    sm = ease2(sm, want, ui.step === 7 ? .35 : .16);
     /* each picture draws on stroke by stroke after its step starts, like a pen of light */
     const el = (performance.now() - ui.stepAt) / 1000, sig = ui.step === 5;
-    const dr = [1, Math.min(1, el * 3), 1, ...[0, 1, 2, 3, 4, 5, 6].map(i => Math.max(0, Math.min(1, sig ? el * 3 - .35 - i * .55 : el * 2.2 - .5 - i * .22)))];
-    const mixing = ui.step === 4;
-    const show = [1, wire ? .75 : 0, 0, ...[0, 1, 2, 3, 4, 5, 6].map(i => got[i] ? 1 : 0)];
-    const width = [1.3, .6, .6, 1.05, 1, 1, 1, 1, 1, 1];
+    const draw = i => got.dr ? Math.max(0, Math.min(1, got.dr[i] ?? 1)) : Math.max(0, Math.min(1, sig ? el * 3.4 - .3 - i * .5 : el * 2.2 - .5 - i * .22));
+    const dr = [1, Math.min(1, el * 3), draw(7), ...[0, 1, 2, 3, 4, 5, 6].map(draw)];
+    const show = [1, wire ? .75 : 0, got[7] ? (got.al ? got.al[7] : 1) : 0, ...[0, 1, 2, 3, 4, 5, 6].map(i => got[i] && !got.off ? (got.al ? got.al[i] : 1) : 0)];
+    const width = [1.3, .6, 1, 1.05, 1, 1, 1, 1, 1, 1];
     return { ps: sm.map(N), sw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pu: [0, 1, 0, 1, 1, 1, 1, 1, 1, 1],
       al: show.map((f, k) => f / LOOKA(k)), wd: width.map((w, k) => w / LOOKW(k)),
-      tw: mixing ? [0, 0, 0, 2.6, 2.6, 2.6, 2.6, 2.6, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      tn: mixing ? [1, 1, 1, 3.2, 3.6, 3, 3.4, 2.8, 1, 1] : [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], dr,
+      tw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      tn: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], dr,
       dim: 1, fill: ui.run };
   };
 
-  /* MCP: prompt, open_fiscal_day, submit_receipt, slip. Each hop is its own strand, lit once its card arrives,
-     so the call visibly travels down the flow. The last strand doubles the final hop. */
+  /* agents: every client has its own wire into the one server. The brightest wire belongs to whichever agent is asking
+     and swings over to the next one; what comes out the other side always lands on the same slip. */
+  let wm = null;
   const mcpPose = () => {
-    const f = $('#mcp-flow'); if (!f) return P.gone;
-    const p = box('.mf-prompt', f), a = box('.mf-t1', f), b = box('.mf-t2', f), c = box('.mf-slip', f);
-    if (!p || !a || !b || !c) return P.gone;
-    const lit = el => Math.min(1, parseFloat(getComputedStyle($(el, f)).opacity) || 0);
-    /* phones stack the cards, so the call is wired down the left gutter, card to card, clear of the text */
-    if (innerWidth < 761) {
-      const l = box('.mcp-labs'), hop = (q, w, at = .5) => { const x = Math.max(3, Math.min(q.left, w.left) - 11), y0 = q.top + q.height * .5, y1 = w.top + w.height * at;
-        return [[q.left, y0], [x - 4, y0], [x - 4, y1], [w.left, y1]]; };
-      const on = ['.mf-prompt', '.mf-t1', '.mf-t2', '.mf-slip'].map(lit);
-      return inkPose([hop(l || p, p), hop(p, a), hop(a, b), hop(b, c, .2)], { al: k => on[k], wd: 1.2, pu: 1, dr: k => on[k] * 1.4 - .2 });
-    }
-    /* lines merge where it makes sense: each client logo sends a short line to a junction, and one trunk carries
-       the request on to the prompt. Then single hops: prompt, open_fiscal_day, submit_receipt, the slip. */
-    const labs = $$('.mcp-labs li').slice(0, 6);
-    const lr = labs.map(li => li.getBoundingClientRect());
-    const py = p.top + p.height * .5;
-    const cc = box('.mcp-copy');
-    const J = lr.length ? [Math.max(lr[lr.length - 1].right, cc ? cc.right : 0) + 36, lr[0].top + lr[0].height / 2] : [p.left - 60, py];   // past the copy column
-    const want = [
-      [J, [J[0] + 70, J[1]], [p.left - 110, py], [p.left + 12, py]],
-      C([p.left + p.width * .6, p.bottom - 8], [a.left + 30, a.top + a.height * .5], 50, 0),          // lands on the tick
-      C([a.left + a.width * .25, a.bottom - 6], [b.right - 20, b.top + b.height * .5], 60, 0),
-      C([b.right - 30, b.top + b.height * .5], [c.left + c.width * .35, c.top + c.height * .3], 0, 0),
-      ...lr.map(r => { const x0 = r.left + r.width / 2, y0 = r.bottom + 2; return [[x0, y0], [x0, y0 + 30], [J[0] - 90, J[1] + 34], J]; })
-    ];
-    while (want.length < LOOK.length) want.push(want[0]);
-    const ll = labs.map(li => Math.min(1, parseFloat(getComputedStyle(li).opacity) || 0));
-    while (ll.length < 6) ll.push(0);
-    const trunk = Math.max(...ll, 0) * lit('.mf-prompt');
-    return { ps: want.map(N), sw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pu: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
-      tw: [.15, .15, .15, .15, 0, 0, 0, 0, 0, 0],
-      al: [1 * trunk, 1.25 * lit('.mf-t1'), 1.8 * lit('.mf-t2'), 2.6 * lit('.mf-slip'), ...ll.map(v => v * .7)],
-      wd: [1.2, 1.2, 1.6, 2, .8, .8, .8, .8, .8, .8], dim: 1 };
+    const f = $('#mcp-flow'), h = f && box('.hub', f), p = f && box('.mf-slip', f); if (!h || !p) return P.gone;
+    const b = $$('.mcp-labs button', f), r = b.map(e => e.getBoundingClientRect()), on = Math.max(0, b.findIndex(e => e.getAttribute('aria-pressed') === 'true'));
+    const side = r[0].right < h.left, flat = p.left >= h.right;
+    const port = side ? [h.left, h.top + h.height / 2] : [h.left + h.width / 2, h.top];
+    const wire = q => { if (side) { const y = q.top + q.height / 2, d = port[0] - q.right; return [[q.right, y], [q.right + d * .55, y], [port[0] - d * .6, port[1]], port]; }
+      const x = q.left + q.width / 2, d = port[1] - q.bottom; return [[x, q.bottom], [x, q.bottom + d * .6], [port[0], port[1] - d * .7], port]; };
+    const tool = box('.hub-tools .is-on', f) || h, li = $$('.mf-slip li:not(.is-off)', f).pop(), l = li ? li.getBoundingClientRect() : p;
+    const out = flat ? [[h.right, tool.top + tool.height / 2], [h.right + 60, tool.top + tool.height / 2], [p.left - 60, l.top + l.height / 2], [p.left, l.top + l.height / 2]]
+      : seg([p.left + p.width / 2, h.bottom], [p.left + p.width / 2, p.top + 4]);
+    wm = ease2(wm, [wire(r[on]), out], .16);
+    while (r.length < 6) r.push(r[0]);
+    const lit = parseFloat(getComputedStyle(f).getPropertyValue('--in')) || 0;
+    return inkPose([wm[0], wm[1], wm[0], wm[1], ...r.map(wire)], { al: k => k < 2 ? 1 : k < 4 ? .7 : .42, wd: k => k < 2 ? 2 : k < 4 ? 1 : .9,
+      pu: k => k < 4 ? 2 : 0, tw: k => k === 2 || k === 3 ? .5 : 0, dr: k => k < 4 ? lit * 2 - 1 : lit * 2 - (k - 4) * .14 });
   };
   /* hero: the sale, told by the same light. Data runs into the slot and comes out as paper; then, always beside the
      slip and never over it: a signature is written (Signed), links join it to the receipt before (Chained), and the
@@ -402,6 +399,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       [vw * (.93 - .02 * k), q[1] - vh * lerp(small ? .02 : .05 - .012 * k, .004, e)],
       [Math.min(vw * .98, q[0] + vw * (small ? .16 : .1 + .02 * k)), q[1] + vh * (k % 2 ? .008 : -.006) * (1 - e)], q]);
   };
+  const nextEl = $('#hero-next'), nextAt = (x, y) => { nextEl.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; nextEl._t = performance.now(); };
   const heroMark = (stage, f, s) => {
     const vw = innerWidth, edge = Math.max(s.right, s.tr), gapR = vw - edge, wide = gapR > 130;
     if (stage === 1) {
@@ -412,14 +410,17 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
         : { left: s.left + (s.width - w) / 2, top: s.top - h - 30, width: w, height: h });
     }
     if (stage === 2) {
-      const out = [], n = 3;
+      /* a real chain: links face-on and edge-on by turns, running to the next receipt (#hero-next) when there is a margin for it */
+      const out = [], face = (x, y, a, b) => wide
+        ? [half(x, y, a, b, 0, -1), half(x, y, a, b, 0, 1)]
+        : [[[x, y - a], [x - b * 1.33, y - a], [x - b * 1.33, y + a], [x, y + a]], [[x, y - a], [x + b * 1.33, y - a], [x + b * 1.33, y + a], [x, y + a]]];
       if (wide) {
-        const step = (gapR + 30) / n, rx = step * .62, y = s.top + s.height * .45;
-        for (let i = 0; i < n; i++) { const cx = edge + 6 + rx + step * i; out.push(half(cx, y, rx, rx * .36, 0, -1), half(cx, y, rx, rx * .36, 0, 1)); }
+        const w = 104, x1 = vw - 12 - w, x0 = edge - 4, y = s.top + s.height * .45, a = (x1 + 8 - x0) / 5.2;
+        out.push(...face(x0 + a, y, a, Math.min(22, a * .62)), seg([x0 + a * 1.62, y], [x0 + a * 3.58, y]), ...face(x0 + a * 4.2, y, a, Math.min(22, a * .62)));
+        nextAt(x1, y - 62);
       } else {
-        const x = edge + gapR / 2, rx = Math.min(13, gapR * .24), ry = 34, y = s.bottom - 60 - ry * 1.5 * (n - 1) - ry;
-        for (let i = 0; i < n; i++) { const cy = y + ry * 1.5 * i;
-          out.push([[x, cy - ry], [x - rx * 1.33, cy - ry], [x - rx * 1.33, cy + ry], [x, cy + ry]], [[x, cy - ry], [x + rx * 1.33, cy - ry], [x + rx * 1.33, cy + ry], [x, cy + ry]]); }
+        const x = edge + gapR / 2, b = Math.min(12, gapR * .24), a = 26, y = s.bottom - 70 - a * 6.4;
+        out.push(...face(x, y, a, b), seg([x, y + a * .6], [x, y + a * 2.6]), ...face(x, y + a * 3.2, a, b), seg([x, y + a * 3.8], [x, y + a * 5.8]));
       }
       return out;
     }
@@ -445,6 +446,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     /* the last picture goes out before the next one is drawn, stroke by stroke */
     const el = (now - hs.t) / 1000, old = el < .22, st = old ? hs.was : hs.on;
     const mark = heroMark(st, f, s), feed = heroFeed(f, s.push), done = Math.max(0, Math.min(1, hs.on === 3 ? el * 2.2 : hs.was === 3 ? 1 - el * 2.2 : 0));
+    nextEl.classList.toggle('is-on', st === 2 && now - (nextEl._t || -1e9) < 200);
     const o = 7, up = (x0, x1) => { const t = s.bottom - s.full; return [[x0, s.bottom - 14], [x0, s.bottom - s.full * .45], [x0, s.bottom - s.full * .7], [x1, t]]; };
     const cs = done >= .5 ? [up(s.right + o, s.tr + o), up(s.left - o, s.tl - o), feed[2], feed[3], ...mark] : [...feed, ...mark];
     const fed = done >= .5;
@@ -1333,6 +1335,28 @@ const intro = (() => {
   const steps = $$('#run-steps li'), lines = $$('#runcode .l'), scenes = $$('.sc', sec), N = steps.length;
 
   /* signing string chips */
+  /* SHA-256, keeping the eight working words after every round, so the picture in step 5 is the hash really being made */
+  const sha = str => {
+    const K = [], H = [], m = new TextEncoder().encode(str), rot = (x, n) => x >>> n | x << 32 - n;
+    for (let n = 2; K.length < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; }
+      if (p) { if (H.length < 8) H.push(Math.sqrt(n) % 1 * 2 ** 32 | 0); K.push(Math.cbrt(n) % 1 * 2 ** 32 | 0); } }
+    const L = Math.ceil((m.length + 9) / 64) * 64, b = new Uint8Array(L), v = new DataView(b.buffer), out = [H.slice()];
+    b.set(m); b[m.length] = 128; v.setUint32(L - 4, m.length * 8);
+    for (let o = 0; o < L; o += 64) {
+      const w = Array.from({ length: 16 }, (_, i) => v.getInt32(o + i * 4)); let s = H.slice();
+      for (let i = 0; i < 64; i++) {
+        if (i > 15) { const a = w[i - 15], c = w[i - 2]; w[i] = w[i - 16] + (rot(a, 7) ^ rot(a, 18) ^ a >>> 3) + w[i - 7] + (rot(c, 17) ^ rot(c, 19) ^ c >>> 10) | 0; }
+        const [A, B, C, D, E, F, G, h] = s, t = h + (rot(E, 6) ^ rot(E, 11) ^ rot(E, 25)) + (E & F ^ ~E & G) + K[i] + w[i] | 0;
+        s = [t + (rot(A, 2) ^ rot(A, 13) ^ rot(A, 22)) + (A & B ^ A & C ^ B & C) | 0, A, B, C, D + t | 0, E, F, G];
+        if (i === 63) { s.forEach((x, k) => H[k] = H[k] + x | 0); s = H.slice(); }
+        out.push(s);
+      }
+    }
+    return out;
+  };
+  const hex = x => (x >>> 0).toString(16).padStart(8, '0');
+  const b64 = s => btoa(s.map(hex).join('').match(/../g).map(h => String.fromCharCode(parseInt(h, 16))).join(''));
+
   $('#chips').innerHTML = RUN.parts.map(([k, v]) => `<div class="chip" data-lit><b>${v}</b><span>${k}</span></div>`).join('');
 
   /* DER bytes: 30 len | 02 len r | 02 len s */
@@ -1340,13 +1364,86 @@ const intro = (() => {
   const rLen = parseInt(hexBytes[3], 16);
   $('#bytes').innerHTML = hexBytes.map((b, i) => {
     const cls = i < 2 || i === 2 || i === 3 || i === 4 + rLen || i === 5 + rLen ? 'q' : i < 4 + rLen ? 'r' : 's';
-    return `<span class="${cls}" data-lit>${b}</span>`;
+    return `<span class="${cls}">${b}</span>`;
   }).join('');
 
   drawQr($('#qr'), RUN.qr);
 
+  /* 3 · the string, revealed field by field; what is still to come keeps its place, so nothing reflows */
+  const line = RUN.parts.map(q => q[1]).join(''), tape = $('#tape');
+  tape.innerHTML = RUN.parts.map(() => '<span></span>').join('');
+  const fields = $$('span', tape);
+  const drawTape = p => {
+    let n = Math.round(p * line.length);
+    $('#tape-n').textContent = n + ' bytes';
+    RUN.parts.forEach(([, v], i) => { const k = Math.max(0, Math.min(v.length, n)); n -= v.length;
+      fields[i].innerHTML = v.slice(0, k) + (k < v.length ? `<i style="visibility:hidden">${v.slice(k)}</i>` : ''); });
+  };
+
+  /* 4 · 256 bits of state as a grid: one row per word, one cell per bit, the cells that just flipped burning brightest */
+  const ROUNDS = sha(line), cv = $('#sha-cv'), cx = cv.getContext('2d'), blks = $$('.sha-blk');
+  $('#sha-l').innerHTML = [...'abcdefgh'].map(c => `<li>${c}</li>`).join('');
+  $('#sha-w').innerHTML = '<li></li>'.repeat(8);
+  const words = $$('#sha-w li');
+  let shaAt = -1, shaW = 0;
+  const drawSha = p => {
+    const r = Math.round(p * (ROUNDS.length - 1)), W = cv.clientWidth, H = cv.clientHeight, end = r === ROUNDS.length - 1;
+    if (!W || (r === shaAt && W === shaW)) return;
+    const d = Math.min(2, devicePixelRatio || 1), s = ROUNDS[r], was = ROUNDS[Math.max(0, r - 1)], w = W / 32, h = H / 8;
+    if (W !== shaW) { cv.width = W * d; cv.height = H * d; }
+    shaAt = r; shaW = W;
+    cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, H);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 32; x++) {
+      const on = s[y] >>> 31 - x & 1, flip = !end && on !== (was[y] >>> 31 - x & 1);
+      cx.fillStyle = on ? (flip ? '#f0ffc9' : end ? '#c6ff3d' : '#93c02c') : flip ? '#33421a' : '#171c15';
+      cx.fillRect(x * w + .75, y * h + 1.5, w - 1.5, h - 3);
+    }
+    words.forEach((el, i) => { el.textContent = hex(s[i]); });
+    $('#hashout').textContent = b64(s);
+    const b = Math.min(1, Math.floor((r - 1) / 64));
+    $('#sha-n').textContent = end ? '64 rounds, twice: done' : `block ${Math.max(0, b) + 1}, round ${r ? (r - 1) % 64 + 1 : 0} / 64`;
+    blks.forEach((el, i) => el.classList.toggle('is-on', end || i === b));
+  };
+
+  /* 6 · receipts 28 to 30. Each hash resolves, then turns up again as the next one's prev */
+  const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const settle = (t, p, set = GLYPHS) => { if (p <= 0) return ''; const k = Math.floor(p * t.length); let o = t.slice(0, k);
+    for (let i = k; i < t.length; i++) o += set[Math.random() * set.length | 0]; return o; };
+  const blk = $$('.blk'), H28 = RUN.parts[7][1], hs30 = b64(sha('37367FISCALINVOICEUSD302026-10-19T14:52:074500C0.0004500' + RUN.hash).pop());
+  const hashes = [H28, RUN.hash, hs30], forged = b64(sha('37367FISCALINVOICEUSD282026-10-19T14:32:1821501C0.00021501').pop());
+  const drawChain = p => blk.forEach((b, i) => {
+    const q = p * 3.4 - i * 1.1, pv = $('.pv', b);
+    if (pv) pv.textContent = q > 0 ? hashes[i - 1].slice(0, Math.ceil(Math.min(1, q * 2.5) * 44)) : '';
+    $('.h', b).textContent = settle(hashes[i], (q - .35) / .8 > 1 ? 1 : (q - .35) / .8);
+  });
+  /* then one cent is changed in 28: its hash no longer matches what 29 carries, and everything after it turns Red */
+  const cut = on => {
+    ui.cut = on;
+    blk[0].classList.toggle('is-cut', on);
+    $('em', blk[0]).textContent = on ? '215.01' : '215.00';
+    blk.forEach((b, i) => { clearTimeout(b._t); b._t = setTimeout(() => b.classList.toggle('is-red', on), on ? i * 260 : 0); });
+    drawChain(1);
+    if (on) $('.h', blk[0]).textContent = forged;
+  };
+  let cutT = 0;
+  const tamper = go => {
+    clearTimeout(cutT); if (ui.cut) cut(false);
+    if (go && !reduced && hasGsap) cutT = setTimeout(() => { cut(true); cutT = setTimeout(() => cut(false), 2600); }, 2400);
+  };
+
+  /* 7 · MD5 of the DER bytes; the first half is the code */
+  const MD5 = 'f244414b5f63f059a74f1fd03c9b3364', md = $$('.md5 > *');
+  const drawMd5 = p => { const t = settle(MD5, p, '0123456789abcdef').padEnd(32, '\u00a0'); md[0].textContent = t.slice(0, 16); md[1].textContent = t.slice(16); };
+
+  /* 8 · the counters add up as the receipts land, and get their place in the order once they are in it */
+  const ctrs = $$('.ctr');
+  const drawSum = p => ctrs.forEach(c => { $('em', c).textContent = (c.dataset.v * p).toFixed(2); });
+  const drawPlace = ok => ctrs.forEach((c, i) => { const el = $('i', c); el.textContent = ok ? +c.dataset.o + 1 : i + 1; el.classList.toggle('ok', ok); });
+
+  drawTape(1); drawSha(1); drawChain(1); drawMd5(1); drawSum(1);
+
   function show(i) {
-    if (ui.step !== i) ui.stepAt = performance.now();
+    if (ui.step !== i) { ui.stepAt = performance.now(); tamper(i === 6); }
     ui.step = i;
     steps.forEach((li, k) => li.classList.toggle('is-on', k === i));
     lines.forEach(l => {
@@ -1360,117 +1457,146 @@ const intro = (() => {
   }
   show(0);
 
-  if (!hasGsap) { scenes.forEach(s => { s.style.opacity = 1; s.style.visibility = 'visible'; s.style.position = 'relative'; }); return; }
+  wireCopy($('#copycode'), () => $('#runcode').innerText, $('#copycode span'));
+
+  if (!hasGsap) { $('#code').classList.add('is-static'); scenes.forEach(s => { s.style.opacity = 1; s.style.visibility = 'visible'; s.style.position = 'relative'; }); return; }
 
   /* reduced motion: no scrub choreography, every scene shows its finished state as you pass */
   const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out', duration: .3 } });
-  const scrambleHash = { p: 0 };
-  const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  const renderHash = () => {
-    const k = Math.floor(scrambleHash.p * RUN.hash.length);
-    let out = RUN.hash.slice(0, k);
-    for (let i = k; i < RUN.hash.length; i++) out += scrambleHash.p > 0 ? GLYPHS[(Math.random() * 64) | 0] : '·';
-    $('#hashout').textContent = out;
-  };
-  renderHash();
+  /* a number from 0 to 1 that drives one of the pictures above */
+  const run = (fn, t, duration, ease = 'none') => { const o = { p: 0 }; let was = -1;
+    fn(0); tl.to(o, { p: 1, duration, ease, onUpdate() { if (o.p !== was) fn(was = o.p); } }, t); };
 
   const at = i => i;                         // each step owns one unit of timeline
   const enter = (i, el) => tl.fromTo(el, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: .25 }, at(i));
   const leave = (i, el) => tl.to(el, { autoAlpha: 0, y: -40, duration: .1, ease: 'power2.in' }, at(i) - .1);
 
-  const [sTls, sDay, sCents, sStr, sDer, sChain, sQr, sClose] = scenes;
+  const [sTls, sDay, sCents, sStr, sSha, sDer, sChain, sQr, sClose] = scenes;
 
-  // 0 · handshake
+  /* every scene is laid out at full size, then scaled to the height between the nav and the seek bar if it needs it */
+  const stage = $('#run-stage'), pin = $('.run-pin');
+  const fit = () => {
+    const h = stage.offsetHeight, mid = stage.offsetTop + h / 2, side = $('.run-left').offsetTop < stage.offsetTop + h - 4;
+    const room = 2 * Math.min(h / 2, mid - $('.nav-in').offsetHeight - 14, side ? pin.offsetHeight - 58 - mid : h / 2);
+    scenes.forEach(sc => {
+      gsap.set(sc, { scale: 1, width: '100%', height: '100%', transformOrigin: '0 0' });
+      const el = [...sc.children], need = Math.max(...el.map(e => e.offsetTop + e.offsetHeight)) - Math.min(...el.map(e => e.offsetTop));
+      const k = Math.min(1, room / (need + (sc === sQr ? 30 : 0)));   // the QR's corners reach past it
+      if (k < 1) gsap.set(sc, { scale: k, width: 100 / k + '%', height: 100 / k + '%' });
+    });
+  };
+  fit();
+  addEventListener('resize', fit);
+  document.fonts && document.fonts.ready.then(fit);
+
+  // 0 · handshake: four messages, the lock, then the config behind it
   gsap.set(sTls, { autoAlpha: 1 });          // the first scene is already up when the section pins
-  tl.from('.pk-a', { x: -40, autoAlpha: 0, duration: .25 }, .1)
-    .to('.pk-a', { left: '62%', xPercent: -100, duration: .3, ease: 'none' }, .2)
-    .to('.pk-a', { autoAlpha: 0, duration: .08 }, .5)
-    .from('.pk-b', { x: 40, autoAlpha: 0, duration: .25 }, .25)
-    .to('.pk-b', { right: '62%', xPercent: 100, duration: .3, ease: 'none' }, .35)
-    .to('.pk-b', { autoAlpha: 0, duration: .08 }, .65)
-    .fromTo('.lock .shackle', { y: -5 }, { y: 0, duration: .15 }, .62)
-    .from('.lock', { scale: .6, autoAlpha: 0, duration: .2 }, .5)
-    .from('.taxcard', { y: 60, autoAlpha: 0, duration: .25 }, .68)
-    .addLabel('h0', .9);
+  tl.fromTo('.tls-row span', { opacity: .3 }, { opacity: 1, duration: .1, stagger: .14 }, .08)
+    .from('.lock', { scale: .5, autoAlpha: 0, duration: .16, ease: 'back.out(2)' }, .58)
+    .fromTo('.lock .shackle', { y: -5 }, { y: 0, duration: .1 }, .66)
+    .from('.cfg', { y: 40, autoAlpha: 0, duration: .18 }, .68)
+    .from('.cfg div', { autoAlpha: 0, x: -14, duration: .12, stagger: .05 }, .74)
+    .addLabel('h0', .95);
   leave(1, sTls);
 
-  // 1 · day opens, odometer rolls 19 → 20
+  // 1 · day opens: the odometer rolls 19 → 20, three counters roll back to nothing, one carries on
   enter(1, sDay);
-  tl.to('.odo-col', { yPercent: -50, duration: .35, stagger: .05, ease: 'power4.inOut' }, 1.25)
-    .from('.status', { autoAlpha: 0, scale: .8, duration: .2 }, 1.55)
+  tl.from('.rst', { y: 30, autoAlpha: 0, duration: .2, stagger: .04 }, 1.08)
+    .to('.odo-col', { yPercent: -50, duration: .35, stagger: .05, ease: 'power4.inOut' }, 1.22)
+    .from('.status', { autoAlpha: 0, scale: .8, duration: .2 }, 1.5)
+    .to('.rst i', { yPercent: -100, duration: .18, stagger: .03, ease: 'power3.inOut' }, 1.5)
     .addLabel('h1', 1.9);
   leave(2, sDay);
 
-  // 2 · cents
+  // 2 · cents: the point drops out and the digits close up over the gap
   enter(2, sCents);
-  tl.fromTo('.c-to', { autoAlpha: 0, scale: 1.3, filter: 'blur(12px)' }, { autoAlpha: 1, scale: 1, filter: 'blur(0px)', duration: .3 }, 2.4)
-    .to('.c-from', { autoAlpha: 0, scale: .7, filter: 'blur(12px)', duration: .25 }, 2.38)
-    .from('.c-bad', { autoAlpha: 0, x: -20, duration: .2 }, 2.62)
+  tl.fromTo('.cents-big', { color: '#f2f5ee' }, { color: '#c6ff3d', duration: .12 }, 2.52)
+    .to('.cents-big .pt', { yPercent: 70, rotate: 60, autoAlpha: 0, duration: .2, ease: 'power2.in' }, 2.34)
+    .to('.cents-big .pt', { width: 0, duration: .16, ease: 'power3.inOut' }, 2.46)
+    .from('.c-list li', { autoAlpha: 0, y: 18, duration: .16, stagger: .07 }, 2.5)
     .addLabel('h2', 2.9);
   leave(3, sCents);
 
-  // 3 · chips fly in and line up; 4 · they collapse into the hash
+  // 3 · fields land in order, and each one is written into the string as its strand reaches it
   enter(3, sStr);
-  tl.from('.chip', { y: 70, x: () => gsap.utils.random(-80, 80), rotate: () => gsap.utils.random(-12, 12), autoAlpha: 0,
-        stagger: .05, duration: .3, ease: 'back.out(1.6)' }, 3.12)
-    .set('.hashbox', { autoAlpha: 0 }, 3)
-    .addLabel('h3', 3.9)
-    .to('.chip', { scale: .86, autoAlpha: .3, duration: .25, stagger: .015 }, 4.05)
-    .fromTo('.hashbox', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: .2 }, 4.15)
-    .to(scrambleHash, { p: 1, duration: .5, ease: 'none', onUpdate: renderHash }, 4.25)
-    .addLabel('h4', 4.9);
-  leave(5, sStr);
+  tl.from('.chip', { y: 60, x: () => gsap.utils.random(-70, 70), rotate: () => gsap.utils.random(-10, 10), autoAlpha: 0,
+        stagger: .03, duration: .22, ease: 'back.out(1.5)' }, 3.06);
+  run(drawTape, 3.28, .5);
+  tl.addLabel('h3', 3.9);
+  leave(4, sStr);
 
-  // 5 · DER bytes
+  // 4 · 128 rounds, slowing down as the last bits settle
+  enter(4, sSha);
+  run(drawSha, 4.12, .7, 'power1.out');
+  tl.addLabel('h4', 4.9);
+  leave(5, sSha);
+
+  // 5 · raw r + s closes up as 64 bytes; six header bytes push their way in and it is DER
   enter(5, sDer);
-  tl.from('#bytes span', { autoAlpha: 0, scale: .4, stagger: { each: .006, from: 'start' }, duration: .15 }, 5.15)
-    .from('.der-key span', { autoAlpha: 0, y: 10, stagger: .06, duration: .15 }, 5.6)
-    .addLabel('h5', 5.9);
+  const cols = innerWidth < 761 ? 10 : 12, gap = innerWidth < 761 ? 5 : 6, bs = $$('#bytes span');
+  const raw = i => { const k = i < 4 + rLen ? i - 4 : i - 6; return [k % cols - i % cols, (k / cols | 0) - (i / cols | 0)]; };
+  const body = bs.filter(b => !b.classList.contains('q')), of = b => raw(bs.indexOf(b));
+  tl.from(body, { autoAlpha: 0, stagger: .003, duration: .1 }, 5.1)
+    .fromTo(body, { xPercent: (_, b) => of(b)[0] * 100, x: (_, b) => of(b)[0] * gap, yPercent: (_, b) => of(b)[1] * 100, y: (_, b) => of(b)[1] * gap },
+      { xPercent: 0, x: 0, yPercent: 0, y: 0, duration: .22, ease: 'power3.inOut' }, 5.48)
+    .from('#bytes .q', { autoAlpha: 0, y: -46, stagger: .02, duration: .18, ease: 'back.out(1.8)' }, 5.56)
+    .to('.v-raw', { autoAlpha: 0, y: -20, duration: .1 }, 5.6)
+    .from('.v-der', { autoAlpha: 0, y: 24, duration: .16 }, 5.66)
+    .from('.der-key span', { autoAlpha: 0, y: 10, stagger: .04, duration: .12 }, 5.68)
+    .addLabel('h5', 5.95);
   leave(6, sDer);
 
-  // 6 · the chain: 29 slides in and the link draws
+  // 6 · three receipts, each hash resolving and then moving into the next card
   enter(6, sChain);
-  tl.from('.b27, .b28, .l1', { autoAlpha: 0, x: -40, stagger: .05, duration: .2 }, 6.12)
-    .from('.b29', { x: 220, autoAlpha: 0, duration: .35, ease: 'expo.out' }, 6.3)
-    .from('.l2', { scaleX: 0, duration: .2 }, 6.55)
-    .addLabel('h6', 6.9);
+  tl.from('.blk', { x: 90, autoAlpha: 0, stagger: .14, duration: .24, ease: 'expo.out' }, 6.08);
+  run(drawChain, 6.14, .68);
+  tl.from('.blk u', { scale: 0, stagger: .16, duration: .14, ease: 'back.out(3)' }, 6.42)
+    .addLabel('h6', 6.92);
   leave(7, sChain);
 
-  // 7 · QR modules pop, code types in
+  // 7 · signature → MD5 → sixteen characters → the link in the QR
   enter(7, sQr);
-  tl.from('#qr path', { autoAlpha: 0, duration: .05, stagger: .014 }, 7.1)
-    .from('.vbox > *', { autoAlpha: 0, x: 30, stagger: .06, duration: .2 }, 7.4)
-    .addLabel('h7', 7.9);
+  run(drawMd5, 7.1, .3);
+  tl.to('.md5 b', { color: '#c6ff3d', duration: .08 }, 7.42).to('.md5 i', { opacity: .3, duration: .08 }, 7.42)
+    .from('#vcode2', { autoAlpha: 0, y: -18, duration: .16 }, 7.46)
+    .from('.qrdata li', { autoAlpha: 0, y: 16, stagger: .04, duration: .14 }, 7.5)
+    .from('#qr path', { autoAlpha: 0, duration: .04, stagger: { amount: .3 } }, 7.52)
+    .addLabel('h7', 7.92);
   leave(8, sQr);
 
-  // 8 · counters re-sort into FDMS order, then the day closes
+  // 8 · receipts add up, the counters re-sort into FDMS order, the day closes
   enter(8, sClose);
-  const ctrs = $$('.ctr');
-  ctrs.forEach((c, i) => gsap.set(c, { y: i * 78 }));
-  tl.to(ctrs, { y: (i, el) => +el.dataset.o * 78, duration: .35, ease: 'power3.inOut', stagger: .03 }, 8.2)
-    .from('.closed', { autoAlpha: 0, y: 30, duration: .25 }, 8.55)
-    .addLabel('h8', 8.9)
-    .to({}, { duration: .1 }, 8.9);
+  const ch = i => i * (ctrs[0].offsetHeight + 10);
+  ctrs.forEach((c, i) => gsap.set(c, { y: () => ch(i) }));
+  tl.from('.rcpts span', { y: -40, autoAlpha: 0, stagger: .05, duration: .18 }, 8.06);
+  run(drawSum, 8.18, .24);
+  tl.to(ctrs, { y: (i, el) => ch(+el.dataset.o), duration: .2, ease: 'power3.inOut', stagger: .02 }, 8.46);
+  run(p => drawPlace(p > .5), 8.6, .06);
+  tl.from('.closed', { autoAlpha: 0, y: 30, duration: .18 }, 8.7)
+    .addLabel('h8', 8.92)
+    .to({}, { duration: .08 }, 8.92);
 
   const total = tl.duration();
   ScrollTrigger.create({
     ...pinned('#code', '.run-pin'),
-    scrub: reduced ? true : .7,
-    animation: tl,
+    ...(reduced ? {} : { scrub: .7, animation: tl }),
     snap: reduced ? false : {
-      snapTo: 'labelsDirectional', inertia: false, duration: { min: .35, max: 1.1 }, delay: .06, ease: 'power3.inOut'
+      snapTo: 'labelsDirectional', inertia: false, duration: { min: .5, max: 1.8 }, delay: .06, ease: 'power1.inOut'
     },
     onUpdate: s => {
+      ui.time = reduced ? 9 : s.progress * total;
       show(Math.min(N - 1, Math.floor(s.progress * total * .9999)));
+      if (reduced) tl.time(tl.labels['h' + ui.step]);
       gsap.set('#run-bar', { scaleX: s.progress });
       ui.run = s.progress;
     }
   });
+  if (reduced) { ui.time = 9; tl.time(tl.labels['h' + ui.step]); }
+  /* the pictures on canvas are drawn at the size they had: redraw when that changes */
+  new ResizeObserver(() => { const r = shaAt; shaAt = -1; drawSha(Math.max(0, r) / 128); }).observe(cv);
 
   /* the dither field behind the stage is the thermal printer's own way of drawing tone */
   if (window.Dither) Dither.mount($('#run-dither'), { pixelSize: 4, colorNum: 3, waveSpeed: .035, scale: 1.4, brightness: -.08, bias: [1, 0] });
-
-  wireCopy($('#copycode'), () => $('#runcode').innerText, $('#copycode span'));
 })();
 
 /* ---------------------------------------------------------------- field notes, horizontal */
@@ -1697,25 +1823,46 @@ addEventListener('load', () => hasGsap && ScrollTrigger.refresh());
   });
 })();
 
-/* ---------------------------------------------------------------- MCP flow */
-/* Plays once as the section arrives: the prompt types itself, each tool call lands with its tick, then the slip
-   feeds out with a live QR. The strands light hop by hop as each card shows up (mcpPose reads their opacity). */
+/* ---------------------------------------------------------------- agents */
+/* One fiscal day handed from agent to agent. Plays through once as the section arrives, then waits: pressing an agent
+   goes to its turn and shows how to set that one up. */
 (() => {
   const f = $('#mcp-flow');
   if (!f) return;
-  drawQr($('#mf-qr'), 'https://fdmstest.zimra.co.zw/000000736708102026000000001200d4e9b37a51c6f2');
-  if (!hasGsap || reduced) return;
-  const p = $('.mf-prompt p', f), words = p.textContent.split(' ');
-  p.innerHTML = words.map(w => `<span class="w" style="display:inline-block">${w}</span>`).join(' ');
-  const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out' } })
-    .from('.mcp-labs li', { y: 18, autoAlpha: 0, duration: .7, stagger: .07 })
-    .from('.mf-prompt', { y: 30, autoAlpha: 0, duration: .8 }, '-=.3')
-    .from($$('.w', p), { autoAlpha: 0, y: 8, duration: .4, stagger: .05 }, '-=.5')
-    .from('.mf-t1', { x: 40, autoAlpha: 0, scale: .94, duration: .8 }, '+=.15')
-    .from('.mf-t1 .mf-ok', { scale: 0, duration: .5, ease: 'back.out(3)' }, '-=.4')
-    .from('.mf-t2', { x: -40, autoAlpha: 0, scale: .94, duration: .8 }, '+=.25')
-    .from('.mf-t2 .mf-ok', { scale: 0, duration: .5, ease: 'back.out(3)' }, '-=.4')
-    .fromTo('.mf-slip', { clipPath: 'inset(0 0 100% 0)', autoAlpha: 0 }, { clipPath: 'inset(0 0 0% 0)', autoAlpha: 1, duration: 1.2, ease: 'power2.out' }, '+=.2')
-    .from('.mf-qr path', { autoAlpha: 0, duration: .01, stagger: .022 }, '-=.5');
-  ScrollTrigger.create({ trigger: f, start: 'top 70%', once: true, onEnter: () => tl.play() });
+  const json = '{ "mcpServers": { "zimra-fdms": { "command": "npx", "args": ["zimra-fdms", "mcp"] } } }';
+  const AG = [
+    ['open a fiscal day', 'open_fiscal_day', 'claude mcp add zimra-fdms -- npx zimra-fdms mcp', '0.00'],
+    ['ring up two loaves of bread, cash', 'submit_receipt', 'codex mcp add zimra-fdms -- npx zimra-fdms mcp', '5.00'],
+    ['which tax rate applies to me?', 'get_config', 'gemini mcp add zimra-fdms npx zimra-fdms mcp', '5.00'],
+    ['bill one hour of consulting, by card', 'submit_receipt', null, '120.00', '~/.cursor/mcp.json'],
+    ['is the day still open?', 'get_status', 'copilot mcp add zimra-fdms -- npx zimra-fdms mcp', '120.00'],
+    ['close the day', 'close_fiscal_day', null, '120.00', '~/.codeium/windsurf/mcp_config.json']
+  ];
+  const btns = $$('.mcp-labs button', f), rows = $$('.mf-slip li', f), tools = $$('.hub-tools li', f), q = $('#hub-q');
+  let at = 0, timer = 0;
+  const set = i => {
+    const [ask, tool, cmd, sum, file] = AG[i];
+    at = i;
+    btns.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    rows.forEach((r, k) => r.classList.toggle('is-off', k > i));
+    tools.forEach(t => t.classList.toggle('is-on', t.textContent === tool));
+    $('#hub-who').textContent = $('span', btns[i]).textContent;
+    q.textContent = ask;
+    $('#mf-sum').textContent = sum;
+    $('#mcp-ps').textContent = cmd ? '$' : 'paste into';
+    $('#mcp-cmd').textContent = cmd || file;
+    if (hasGsap && !reduced) gsap.from(q, { clipPath: 'inset(0 100% 0 0)', duration: .5, ease: 'steps(18)', clearProps: 'clipPath' });
+  };
+  wireCopy($('#mcp-add'), () => AG[at][2] || json, $('#mcp-add-label'));
+  btns.forEach((b, i) => b.addEventListener('click', () => { clearTimeout(timer); set(i); }));
+  if (!hasGsap || reduced) { f.style.setProperty('--in', 1); set(0); rows.forEach(r => r.classList.remove('is-off')); $('#mf-sum').textContent = '120.00'; return; }
+  set(0);
+  const next = () => { timer = setTimeout(() => { set(at + 1); if (at < AG.length - 1) next(); }, 2600); };
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out', duration: .9 } })
+    .from('.mcp-labs li', { x: innerWidth > 1080 ? -40 : 0, y: innerWidth > 1080 ? 0 : 24, autoAlpha: 0, stagger: .07 })
+    .fromTo(f, { '--in': 0 }, { '--in': 1, duration: 1.3, ease: 'power2.inOut' }, .3)
+    .from('.hub', { y: 40, autoAlpha: 0 }, .5)
+    .from('.hub-tools li', { autoAlpha: 0, duration: .4, stagger: .04 }, .8)
+    .from('.mf-slip', { clipPath: 'inset(0 0 100% 0)', duration: 1, ease: 'power2.out', clearProps: 'clipPath' }, 1.1);
+  ScrollTrigger.create({ trigger: f, start: innerWidth < 761 ? 'top 50%' : 'top 72%', once: true, onEnter: () => { tl.play(); next(); } });
 })();

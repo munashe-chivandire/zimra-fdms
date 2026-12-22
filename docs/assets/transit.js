@@ -33,7 +33,8 @@
   /* ---------------------------------------------------------------- arriving */
   const reveal = () => {
     const pl = document.getElementById('pl');
-    if (pl || reduced || !arrived) { html.classList.remove('transit-in'); return; }
+    /* no cover left means the head script gave up waiting for this file: the page is already in view, leave it */
+    if (pl || reduced || !arrived || !html.classList.contains('transit-in')) { html.classList.remove('transit-in'); return; }
     const el = sheet();
     const main = document.querySelector('main');
     html.classList.remove('transit-in');

@@ -30,7 +30,11 @@
       if (top) { o.over.canvas.width = W; o.over.canvas.height = H; }
     };
     size();
-    new ResizeObserver(size).observe(canvas);
+    /* reduced motion: no sway and no pulses. The strands are redrawn only while the page moves, so they still match it */
+    let until = 0;
+    const settle = () => { if (!reduced) return; until = performance.now() + 700; if (!raf) raf = requestAnimationFrame(frame); };
+    new ResizeObserver(() => { size(); settle(); }).observe(canvas);
+    if (reduced) addEventListener('scroll', settle, { passive: true });
 
     /* each strand: 4 normalised control points, sway, twist, width, brightness, and its own phase */
     const defaults = (s, i) => Object.assign({ sway: .02, twist: 0, turns: 1.4, width: 2, alpha: .9, pulses: 2,
@@ -87,7 +91,7 @@
       last = now;
       if (o.hold && o.hold()) { raf = requestAnimationFrame(frame); return; }   // covered by the preloader: draw nothing
       boost *= .94;
-      clock += dt * o.speed * (1 + boost);
+      if (!reduced) clock += dt * o.speed * (1 + boost);
       if (resolve) strands = resolve().map(defaults);
       const d = W / 1200;
       for (const st of strands) if (st.alpha > .01) st.P = poly(st, clock, d);
@@ -124,7 +128,7 @@
           ctx.restore();
         }
       }
-      if (visible && !reduced) raf = requestAnimationFrame(frame);
+      raf = visible && (!reduced || performance.now() < until) ? requestAnimationFrame(frame) : 0;
     }
 
     function paint(scale = 1, clear = true) {

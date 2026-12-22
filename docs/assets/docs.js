@@ -423,7 +423,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape') {
-    if (!spot.hidden) { closeSpot(); spotFrom && spotFrom.focus({ preventScroll: true }); }
+    if (!spot.hidden) { closeSpot();
+      /* a link in the phone drawer is hidden by now, so hand focus to the button that opens it */
+      const back = spotFrom && spotFrom.closest('#sidebar') && dhMenu.offsetParent ? dhMenu : spotFrom;
+      back && back.focus({ preventScroll: true });
+    }
     if (body.classList.contains('sb-open')) { closeSb(); dhMenu.focus(); }
   }
 });
