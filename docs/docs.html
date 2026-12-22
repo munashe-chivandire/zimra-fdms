@@ -8,15 +8,18 @@
 <meta property="og:title" content="zimra-fdms documentation">
 <meta property="og:description" content="Guide, API reference and CLI for the open-source TypeScript SDK for ZIMRA FDMS.">
 <meta property="og:image" content="https://raw.githubusercontent.com/munashe-chivandire/zimra-fdms/assets/assets/logoDark.png">
+<link rel="icon" type="image/svg+xml" href="img/mark.svg">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <script>(function(){try{var t=localStorage.getItem('zf-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/light/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/docs.css">
+<link rel="stylesheet" href="assets/transit.css">
+<script>try{sessionStorage.getItem('zf-transit')==='1'&&document.documentElement.classList.add('transit-in')}catch(e){}</script>
 </head>
 <body>
 
@@ -28,8 +31,8 @@
 <header class="dochead">
   <button class="dh-menu" id="dhmenu" type="button" aria-label="Contents"><i class="ph-light ph-list"></i></button>
   <a class="dh-brand" href="/">
-    <img class="only-dark" src="img/mark.png" alt="">
-    <img class="only-light" src="img/mark-light.png" alt="">
+    <img class="only-dark" src="img/mark.svg" alt="">
+    <img class="only-light" src="img/mark.svg" alt="">
     zimra-<i>fdms</i>
     <span class="dh-tag">docs</span>
   </a>
@@ -121,14 +124,24 @@
 </aside>
 
 <!-- ============================ CONTENT ============================ -->
+<div class="docs-bg" aria-hidden="true" style="background-image:url(img/bg/pat-print.webp)"></div>
 <main class="content">
 
+<!-- cover: the hero's dot pattern and the last frame of the Blender printer render, always on a dark panel -->
+<header class="doc-cover">
+  <div class="cover-art" aria-hidden="true">
+    <i class="cover-pat" style="background-image:url(img/bg/pat-print.webp)"></i>
+    <img class="cover-printer" src="assets/hero/d/f_120.webp" alt="" loading="eager">
+  </div>
+  <div class="cover-copy">
 <span class="kicker"><span class="dot"></span><b>docs</b><span class="sep">—</span>v0.4.0
   <span class="sep">·</span>MIT<span class="sep">·</span>Node 18+</span>
 <h1>Documentation</h1>
 <p class="lead">Everything needed to fiscalise with <code>zimra-fdms</code> — from a first registered
 device to a signed fiscal-day close. Every behaviour described here is the behaviour of the shipped
 code, verified live against ZIMRA's FDMS test environment.</p>
+  </div>
+</header>
 
 <!-- ---------------- Introduction ---------------- -->
 <section class="doc-sec" id="introduction">
@@ -258,6 +271,8 @@ await device.closeDay();    // signed counters, computed for you</code></pre>
 </section>
 
 <!-- ---------------- Device registration ---------------- -->
+<div class="grp-band" aria-hidden="true"><i class="grp-pat" style="background-image:url(img/bg/pat-chain.webp)"></i>
+  <span class="grp-meta">09 topics</span><b>Guide</b><span class="grp-line">Registration to a clean close, the way FDMS actually behaves.</span></div>
 <section class="doc-sec" id="registration">
   <h2>Device registration<a class="anchor" href="#registration">#</a></h2>
   <p>Registration is the bootstrap step, and the only call that runs <b>without</b> a client
@@ -511,10 +526,8 @@ sale.qrData;     // string to encode in the printed QR code</code></pre>
   <h3>Tax handling</h3>
   <p>Lines are grouped into a tax summary by <code>(taxId, taxPercent)</code> and sorted by
   <code>taxID</code>. With tax-inclusive pricing the tax is extracted from the line total
-  (<code>total × rate ÷ (1 + rate)</code>); with exclusive pricing it is <code>total × rate</code>,
-  added on top. Each line's tax is computed in integer cents from the signed two-decimal rate and
-  rounded half away from zero, with no floating-point step, so $1.00 at 14.5% exclusive is always
-  $0.15.</p>
+  (<code>total − total ÷ (1 + rate)</code>); with exclusive pricing it is added on top. Amounts are
+  rounded to 2 dp at each step, then converted to integer cents for signing.</p>
 
   <p>Payments are checked against the computed total in cents — a mismatch throws before anything is
   sent:</p>
@@ -633,11 +646,10 @@ const { submitted, remaining, error } = await queue.flush();</code></pre>
     <li><b>Ordering first.</b> <code>submitOrEnqueue()</code> drains anything already queued before
     attempting the new sale. If the drain does not finish, the new receipt joins the back of the
     queue rather than jumping ahead.</li>
-    <li><b>Only unknown outcomes queue.</b> <code>ECONNREFUSED</code>, <code>ECONNRESET</code>,
-    <code>ENOTFOUND</code>, <code>ETIMEDOUT</code>, <code>EAI_AGAIN</code>, timeouts, and HTTP 5xx,
-    408 and 429 answers are treated as offline (<code>isOutcomeUnknown()</code>). A 4xx rejection
-    from FDMS (a bad tax id, a duplicate invoice number) throws, because queueing it would just fail
-    again later.</li>
+    <li><b>Only network failures queue.</b> <code>ECONNREFUSED</code>, <code>ECONNRESET</code>,
+    <code>ENOTFOUND</code>, <code>ETIMEDOUT</code>, <code>EAI_AGAIN</code> and timeouts are treated as
+    offline. A rejection from FDMS — a bad tax id, a duplicate invoice number — throws, because
+    queueing it would just fail again later.</li>
     <li><b>Flush stops at the first failure.</b> The chain is sequential; skipping a receipt would
     break it. <code>flush()</code> returns what it managed to submit, how many remain, and the error
     that stopped it.</li>
@@ -712,8 +724,8 @@ payments: [{ moneyType: "Cash", amount: cents("120.00") }],</code></pre>
   </div>
 
   <p>The error names the field: <code>lines[2].price: 1.25 has a fractional part. Pass cents("1.25")
-  or a whole number of major units</code>. Tax is computed in cents on each tax group's total and rounded
-  once, as FDMS does; totals, payments and counters are summed in cents.</p>
+  or a whole number of major units</code>. Tax is computed per line in cents and rounded per line, as
+  FDMS does; totals, payments and counters are summed in cents.</p>
 
   <h3>Amounts from JSON</h3>
   <p>A number in a JSON file or HTTP body was exact decimal text before it was parsed.
@@ -774,14 +786,8 @@ await device.submitReceipt(input);    // marker -> request -> commit -> marker d
 
   <p>While a marker exists, <code>submitReceipt()</code>, <code>openDay()</code> and
   <code>closeDay()</code> throw <code>PendingSubmitError</code> rather than compound the problem. A
-  server rejection (4xx other than 408 and 429) during a normal submit clears the marker itself,
-  since FDMS answered and did not take the receipt. A 5xx, 408 or 429 does not: a 502 or 504 from a
-  proxy, or a 500 after FDMS committed, says nothing about whether the receipt was recorded, so the
-  marker stays for <code>reconcile()</code>. The same holds when the resubmit inside
-  <code>reconcile()</code> gets one of those answers: it throws and keeps the marker. When
-  <code>submitOrEnqueue()</code> journals a receipt after an unknown outcome, the marker stays too,
-  and the next <code>flush()</code> settles it through <code>reconcile()</code>. This 5xx, 408 and
-  429 handling is tested against a scripted FDMS, not yet seen live.</p>
+  server rejection (4xx) during a normal submit clears the marker itself, since FDMS answered and did
+  not take the receipt.</p>
 
   <h3>Storage</h3>
   <p>Three keys are ever written: <code>day-state</code>, <code>pending-submit</code> and
@@ -1013,6 +1019,8 @@ for (const v of sale.response.validationErrors ?? []) {
 </section>
 
 <!-- ---------------- API: FiscalDevice ---------------- -->
+<div class="grp-band" aria-hidden="true"><i class="grp-pat" style="background-image:url(img/bg/pat-sign.webp)"></i>
+  <span class="grp-meta">07 modules</span><b>API reference</b><span class="grp-line">Every class, function and type the package exports.</span></div>
 <section class="doc-sec" id="api-fiscaldevice">
   <h2>FiscalDevice<a class="anchor" href="#api-fiscaldevice">#</a></h2>
   <p>The high-level client. One instance represents one registered device and owns the fiscal-day
@@ -1532,6 +1540,8 @@ const res = await http.request("POST", http.devicePath("Ping"));</code></pre>
 </section>
 
 <!-- ---------------- CLI ---------------- -->
+<div class="grp-band" aria-hidden="true"><i class="grp-pat" style="background-image:url(img/bg/pat-term.webp)"></i>
+  <span class="grp-meta">02 pages</span><b>CLI</b><span class="grp-line">The whole fiscal day from a terminal, one profile per device.</span></div>
 <section class="doc-sec" id="cli">
   <h2>CLI — overview &amp; profile<a class="anchor" href="#cli">#</a></h2>
   <p>The package ships a <code>zimra-fdms</code> command. It is the fastest route to a first
@@ -1688,6 +1698,8 @@ npx zimra-fdms day close</code></pre>
 </section>
 
 <!-- ---------------- MCP server ---------------- -->
+<div class="grp-band" aria-hidden="true"><i class="grp-pat" style="background-image:url(img/bg/pat-print.webp)"></i>
+  <span class="grp-meta">02 pages</span><b>MCP server</b><span class="grp-line">The same day and hash chain, driven by Claude or any MCP client.</span></div>
 <section class="doc-sec" id="mcp">
   <h2>MCP server — overview &amp; setup<a class="anchor" href="#mcp">#</a></h2>
   <p>The same binary runs a <a href="https://modelcontextprotocol.io">Model Context Protocol</a>
@@ -1791,6 +1803,8 @@ npx zimra-fdms mcp --profile ./.zimra</code></pre>
 </section>
 
 <!-- ---------------- Gotchas ---------------- -->
+<div class="grp-band" aria-hidden="true"><i class="grp-pat" style="background-image:url(img/bg/pat-cross.webp)"></i>
+  <span class="grp-meta">03 pages</span><b>Notes</b><span class="grp-line">What the spec leaves out, and how the SDK is tested against it.</span></div>
 <section class="doc-sec" id="gotchas">
   <h2>Spec gotchas<a class="anchor" href="#gotchas">#</a></h2>
   <p>Knowledge that cost real fiscal days to earn. All of it is already handled by the SDK — this is
@@ -1872,6 +1886,8 @@ ZIMRA_BASE_URL=https://localhost:8443 ZIMRA_CA=zimra-simulator-ca.pem npm run te
 </section>
 
 <!-- ---------------- Simulator ---------------- -->
+<div class="grp-band" aria-hidden="true"><i class="grp-pat" style="background-image:url(img/bg/pat-verify.webp)"></i>
+  <span class="grp-meta">02 pages</span><b>Tools</b><span class="grp-line">A local FDMS and the vectors that keep the signer honest.</span></div>
 <section class="doc-sec" id="simulator">
   <h2>Simulator<a class="anchor" href="#simulator">#</a></h2>
   <p>A local FDMS with real mutual TLS, for developing and testing without a registered device. It
@@ -2079,6 +2095,7 @@ npx zimra-fdms-conformance --vectors other.json -- node dist/conformance/referen
 
 <script src="assets/site.js"></script>
 <script src="assets/docs.js"></script>
+<script src="assets/transit.js"></script>
 
 </body>
 </html>
