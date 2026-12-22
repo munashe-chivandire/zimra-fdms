@@ -833,7 +833,7 @@ const hero = (() => {
     const name = R.seller.name.toUpperCase().split(' '), cutAt = name.length - 1;
     put(name.slice(0, cutAt).join(' '), .045, .041, 'center', 700); put(name.slice(cutAt).join(' '), .092, .041, 'center', 700);
     put('TIN ' + R.seller.tin, .134, .034); put(R.seller.address, .173, .034);
-    rule(.22); put(R.title, .279, .05, 'center', 700, 1, .008); rule(.336);
+    rule(.22); put((R.placeholder ? 'SAMPLE · ' : '') + R.title, .279, .05, 'center', 700, 1, R.placeholder ? .002 : .008); rule(.336);
     const [d, t] = R.receiptDate.split('T');
     [['Invoice No', R.invoiceNo], ['Date', d.split('-').reverse().join('/') + ' ' + t.slice(0, 5)], ['Device ID', R.device.id],
       ['Device serial', R.device.serial], ['Fiscal day No', R.fiscalDayNo],
@@ -846,7 +846,8 @@ const hero = (() => {
     row(R.payments[0].moneyType, money(R.payments[0].amount), 1.427); row('Change', money(R.change), 1.482);
     rule(1.545, 1);
     put('Verification code', 1.607, .036); put(R.verificationCode, 1.681, .058, 'center', 700);
-    put('You can verify this receipt manually at', 1.767, .029, 'center', 500, .8); put(R.qrUrl, 1.808, .029, 'center', 500, .8);
+    if (R.placeholder) { put('Sample, not issued by FDMS.', 1.763, .032, 'center', 700); put('This code and QR will not verify.', 1.808, .029, 'center', 500, .8); }
+    else { put('You can verify this receipt manually at', 1.767, .029, 'center', 500, .8); put(R.qrUrl, 1.808, .029, 'center', 500, .8); }
     put('THANK YOU', 2.353, .029, 'center', 500, .8, .006);
     if (window.qrcode) {
       const q = qrcode(0, 'M'); q.addData(R.qrData); q.make();
@@ -1232,7 +1233,7 @@ const intro = (() => {
   let data;
   try { data = await FiscalReceipt.load(); } catch (e) { return; }
   FiscalReceipt.render(host, data);
-  $('#vcode').textContent = data.verificationCode;
+  $('#vcode').textContent = data.verificationCode + (data.placeholder ? ' · sample' : '');
   await document.fonts.ready;
 
   /* the margin note: the active item's explanation, written out letter by letter in hand */

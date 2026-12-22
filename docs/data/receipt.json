@@ -5,7 +5,8 @@
     "was unreachable on 2026-10-19. verificationCode and qrData below are in the exact FDMS format but were NOT",
     "issued by FDMS. To swap: force-close day 19, `zimra-fdms day open`, submit design/hero/sale.json with --json,",
     "copy receiptGlobalNo, receiptCounter, fiscalDayNo, receiptDate, verification code and qrData here, set",
-    "placeholder to false, then run design/hero/build.sh to re-render (about 25 min)."
+    "placeholder to false (that drops the sample label from the slips), take \"sample\" out of the wording in index.html,",
+    "then run design/hero/build.sh to re-render (about 25 min)."
   ],
   "placeholder": true,
   "title": "FISCAL INVOICE",

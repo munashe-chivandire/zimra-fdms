@@ -141,7 +141,7 @@
 
       <div class="stage" data-stage="3">
         <h2 class="display">Verified.</h2>
-        <p class="tech" id="vcode">7C3A-91F0-4BD2-E865</p>
+        <p class="tech" id="vcode">7C3A-91F0-4BD2-E865 · sample</p>
         <p class="lede">A verification code and QR on every slip, in the exact format ZIMRA's portal checks.
           Live against FDMS: zero validation errors.</p>
       </div>
@@ -164,7 +164,7 @@
   <div class="an-pin">
     <div class="an-head">
       <h2 class="display sm">Anatomy of a<br><em class="u" data-mk="scribble">fiscal</em> receipt.</h2>
-      <p class="lede">Every line on this slip is computed by the SDK. Here is what goes into each one.</p>
+      <p class="lede">The SDK computes every line on a slip. This one is a sample, to show what goes into each.</p>
     </div>
 
     <div class="an-stage">
@@ -193,8 +193,8 @@
           <p>The first 16 hex characters of an MD5 over the device's DER signature, grouped in fours. Read it out
           and the customer can check it by hand.</p></div></li>
         <li data-part="qr"><span class="n">06</span><div><b>The QR</b>
-          <p>Portal URL, 10-digit device ID, date, 10-digit global number and that same hash. Scan it and ZIMRA
-          says <em>Invoice is valid</em>.</p></div></li>
+          <p>Portal URL, 10-digit device ID, date, 10-digit global number and that same hash. Scan a real one and
+          ZIMRA says <em>Invoice is valid.</em></p></div></li>
       </ol>
     </div>
   </div>
@@ -218,7 +218,7 @@
           <li><h3>SHA-256</h3><p>64 rounds of mixing per block of the string. The next receipt carries the result as its previousReceiptHash.</p></li>
           <li><h3>Signed, in DER</h3><p>ECDSA with the device's P-256 key. WebCrypto returns raw r and s, which FDMS rejects, so the SDK wraps them in ASN.1 DER.</p></li>
           <li><h3>Chained</h3><p>Receipt 29 carries receipt 28's hash. Break one link and every receipt after it comes back Red.</p></li>
-          <li><h3>Code and QR</h3><p>MD5 over the signature, first 16 hex characters. That is the code on the slip and the last part of the QR link.</p></li>
+          <li><h3>Code and QR</h3><p>MD5 over the signature, first 16 hex characters: the code on the slip and the end of the QR link. This one is a sample.</p></li>
           <li><h3>closeDay()</h3><p>The receipts add up into counters, sorted the way FDMS checks them, Cash before Card, then signed. Day 20 closes clean.</p></li>
         </ol>
       </div>

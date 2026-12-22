@@ -314,6 +314,13 @@ main{overflow-x:clip}
   .an-list li p,.an-list li.is-on p{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
   .an-list li{padding:14px 0 14px 18px}
 }
+/* small desktop windows: the slip gets the room and prints smaller, so no line on it is cut */
+@media (min-width:1081px) and (max-width:1420px){
+  .an-pin{grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);gap:32px}
+  .an-paper{width:min(400px,calc(100% - 280px));container-type:inline-size}
+  .an-paper .receipt{font-size:min(15px,4.4cqw)}
+  .an-note{width:210px}
+}
 
 /* ---------------------------------------------------------------- run the day: pinned, scrubbed, snapping */
 .run{position:relative;height:620vh}

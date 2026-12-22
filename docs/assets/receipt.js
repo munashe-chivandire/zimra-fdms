@@ -15,7 +15,7 @@
   }
 
   /* SVG keeps the code sharp at any size, which matters once it is a texture */
-  function qrSvg(text) {
+  function qrSvg(text, label) {
     if (!root.qrcode) return '';
     const qr = root.qrcode(0, 'M');
     qr.addData(text);
@@ -25,7 +25,7 @@
     for (let r = 0; r < n; r++)
       for (let c = 0; c < n; c++)
         if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
-    return `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" aria-label="Verification QR code"><path d="${d}"/></svg>`;
+    return `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" role="img" aria-label="${label}"><path d="${d}"/></svg>`;
   }
 
   function row(l, r, cls = '') {
@@ -51,7 +51,7 @@
           <div class="rc-c">TIN ${esc(R.seller.tin)}</div>
           <div class="rc-c">${esc(R.seller.address)}</div>
         </div>
-        <div class="rc-title">${esc(R.title)}</div>
+        <div class="rc-title${R.placeholder ? ' is-sample' : ''}">${R.placeholder ? 'SAMPLE · ' : ''}${esc(R.title)}</div>
         <div class="rp" data-part="meta">
           ${row('Invoice No', esc(R.invoiceNo))}
           ${row('Date', when(R.receiptDate))}
@@ -73,9 +73,11 @@
         <div class="rp" data-part="verify">
           <div class="rc-c">Verification code</div>
           <div class="rc-code">${esc(R.verificationCode)}</div>
-          <div class="rc-c rc-small">You can verify this receipt manually at<br>${esc(R.qrUrl)}</div>
+          ${R.placeholder
+            ? '<div class="rc-c rc-small"><b>Sample, not issued by FDMS.</b><br>This code and QR will not verify.</div>'
+            : `<div class="rc-c rc-small">You can verify this receipt manually at<br>${esc(R.qrUrl)}</div>`}
         </div>
-        <div class="rp rc-qr" data-part="qr">${qrSvg(R.qrData)}</div>
+        <div class="rp rc-qr" data-part="qr">${qrSvg(R.qrData, R.placeholder ? 'Sample QR code' : 'Verification QR code')}</div>
         <div class="rc-c rc-small rc-end">Thank you</div>
       </div>`;
     return el;

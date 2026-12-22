@@ -7,6 +7,7 @@
 .rp[data-part="seller"] .rc-c{margin-top:.15em}
 .rc-title{text-align:center;font-weight:800;font-size:1.3em;letter-spacing:.14em;margin:1.1em 0 .9em;
   padding:.35em 0;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+.rc-title.is-sample{font-size:1.12em;letter-spacing:0}
 .rr{display:flex;justify-content:space-between;gap:1em}
 .rr span:last-child{text-align:right;white-space:nowrap}
 .rl+.rl{margin-top:.45em}
