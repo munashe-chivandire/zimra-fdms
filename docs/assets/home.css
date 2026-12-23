@@ -880,9 +880,11 @@ html.has-strips .run-rail,html.has-strips .notes-bar{opacity:0}
   *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
 }
 /* the next receipt, at the far end of the hero's chain; home.js puts it there and shows it for that one step */
-.hero-next{position:absolute;left:0;top:0;width:104px;padding:12px 13px 16px;opacity:0;visibility:hidden;transition:opacity .5s .5s,visibility 0s 1s;
+.hero-next{position:absolute;left:0;top:0;width:104px;padding:36px 13px 14px;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s;
   border:1px solid rgba(198,255,61,.55);border-radius:14px;background:#0c100b;font-family:var(--mono);font-size:12px;color:var(--dim);display:flex;flex-direction:column}
-.hero-next.is-on{opacity:1;visibility:visible;transition:opacity .5s .5s,visibility 0s}
+.hero-next.is-on{opacity:1;visibility:visible;transition:opacity .35s,visibility 0s}
+.hero-next.is-mini{width:42px;padding:22px 0 8px;border-radius:9px;align-items:center}
+.hero-next.is-mini b{font-size:19px;margin:0}.hero-next.is-mini span,.hero-next.is-mini em{display:none}
 .hero-next b{font-family:var(--sans);font-weight:900;font-size:34px;line-height:1.1;color:var(--ink);margin-bottom:6px}
 .hero-next em{font-style:normal;color:var(--lime)}
 /* the floor fade, applied to the printer itself so nothing covers the strips */

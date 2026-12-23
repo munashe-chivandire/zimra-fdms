@@ -170,10 +170,10 @@ $$('.u[data-mk]').forEach(u => {
 const ui = { run: 0, notes: 0, step: 0, stepAt: 0, time: hasGsap ? 0 : 9 };
 /* the printer render, as the strips see it: per-frame anchors exported by Blender (design/hero/printer.py
    --anchors), the frame on screen, the copy stage, and a mapper from render space to viewport px */
-const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
+const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null, qr: null };
 (() => {
   const cv = $('#strips');
-  if (!cv || !window.Ribbons || !window.Autograph) return;
+  if (!cv || !window.Ribbons) return;
   /* the canvas keeps the tallest viewport height on touch (home.css), so the URL bar never resizes it */
   let H = cv.clientHeight || innerHeight;
   new ResizeObserver(() => { H = cv.clientHeight || innerHeight; }).observe(cv);
@@ -241,28 +241,11 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     wd: LOOK.map((_, k) => val(o.wd, k, 1) / LOOKW(k)), pu: LOOK.map((_, k) => cs[k] ? val(o.pu, k, 0) : 0),
     tw: LOOK.map((_, k) => val(o.tw, k, 0)), sw: LOOK.map((_, k) => val(o.sw, k, 0)), tn: LOOK.map(() => 1),
     dr: LOOK.map((_, k) => cs[k] ? Math.max(0, Math.min(1, val(o.dr, k, 1))) : 1), dim: 1, fill: 0 });
-  /* the signature: a real autograph (autograph.js) in any box, written `el` seconds after its scene starts. The scene asks
-     for it every frame; when it stops asking, the last one fades out where it was. */
-  const WRITE = 1.9;                                     // seconds from first touch to the end of the paraph
-  let sig = null, sigAsked = false;
-  const sign = (b, el) => {
-    const a = Autograph.fit(b);
-    a.strokes = a.strokes.map(s => s.map(p => [p[0], p[1], p[2] * 2.3, p[3]]));
-    sig = { strokes: a.strokes, draw: reduced ? 1 : Math.max(0, Math.min(1, el / WRITE)), alpha: 1 };
-    sigAsked = true;
-  };
-  const inkNow = () => {
-    if (!sigAsked && sig && (sig.alpha -= reduced ? 1 : .08) <= 0) sig = null;
-    sigAsked = false;
-    return sig;
-  };
-
   /* code section: two strands stay the seek bar, two leave it and become part of the scene on screen.
      Several run straight through cards; cards marked data-over get the strand drawn on top of them. */
   /* line icons: each piece is one cubic, so any strand can morph from wherever it was straight into it */
   const arch = (cx, cy, w, h) => [[cx - w / 2, cy], [cx - w / 2, cy - h * 1.33], [cx + w / 2, cy - h * 1.33], [cx + w / 2, cy]];
   const half = (cx, cy, rx, ry, tilt, dir) => [[cx - rx, cy - tilt], [cx - rx, cy - tilt + dir * ry * 1.33], [cx + rx, cy + tilt + dir * ry * 1.33], [cx + rx, cy + tilt]];
-  const tick = (x, y, sz) => [[x, y - sz * .1], [x + sz * .36, y + sz * .38], [x + sz * .36, y + sz * .38], [x + sz, y - sz * .62]];
   const chev = (x, top, bot, out) => [[x, top], [x + out, (top + bot) / 2], [x + out, (top + bot) / 2], [x, bot]];
   const seg = (a, b) => [a, [a[0] + (b[0] - a[0]) / 3, a[1] + (b[1] - a[1]) / 3], [a[0] + 2 * (b[0] - a[0]) / 3, a[1] + 2 * (b[1] - a[1]) / 3], b];
   const corner = (x, y, dx, dy, len) => [[x + dx * len, y], [x, y], [x, y], [x, y + dy * len]];
@@ -304,21 +287,17 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       return [...[.08, .29, .5, .71, .92].map((t, i) => drop([q.left + q.width * t, q.bottom + 3], [c.left + c.width * [.3, .62, .5, .38, .7][i], c.top])),
         ...[.4, .5, .6].map(t => seg([c.left + c.width * t, c.bottom], [h.left + h.width * t, h.top]))]; },
     st => { const b = box('.pen', st); if (!b) return null;
-      /* ECDSA: the device signs, so the light signs on the line, and the bytes below are what it says */
-      sign({ left: b.left + b.width * .28, top: b.top, width: b.width * .5, height: b.height * .94 }, (performance.now() - ui.stepAt) / 1000 - .3);
+      /* ECDSA: the device signs, so the light signs on the line (MARKS), and the bytes below are what it says */
       const out = [];
       out.wireTo = [b.left - 2, b.bottom];
       return out; },
     st => { const b = $$('.blk', st); if (b.length < 3) return null;
-      /* each hash is carried round the side into the next receipt's prev, and a link holds the two cards together.
-         28 and 30 are data-over, 29 is not, so every link passes in front of one card and behind the other. */
+      /* each hash is carried round the side into the next receipt's prev; the links between the cards are in MARKS */
       const r = b.map(e => e.getBoundingClientRect()), row = (i, c) => { const q = $(c, b[i]).getBoundingClientRect(); return q.top + q.height / 2; };
       const out = [];
       for (const i of [0, 1]) { const y0 = row(i, '.h'), y1 = row(i + 1, '.pv'), x = Math.max(4, r[i].left - 44);
         out.push([[r[i].left, y0], [x, y0], [x, y1], [r[i + 1].left, y1]]); }
-      for (const i of [0, 1]) { const cy = (r[i].bottom + r[i + 1].top) / 2, ry = (r[i + 1].top - r[i].bottom) / 2 + 15, x = r[i].right - 46;
-        out.push([[x, cy - ry], [x - 17, cy - ry], [x - 17, cy + ry], [x, cy + ry]], [[x, cy - ry], [x + 17, cy - ry], [x + 17, cy + ry], [x, cy + ry]]); }
-      out.dr = [.26, .46, .3, .32, .5, .52].map(t => (ui.time - 6 - t) / .12);
+      out.dr = [.26, .46].map(t => (ui.time - 6 - t) / .12);
       out.off = ui.cut;
       return out; },
     st => { const q = box('#qr', st), v = box('#vcode2', st), l = box('.qrdata li:last-child', st); if (!q || !v || !l) return null;
@@ -329,11 +308,11 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       out.dr = [.5, .54, .58, .62, .72, .52, .62].map(t => (ui.time - 7 - t) / .12);
       return out; },
     st => { const d = box('.closed b', st), t = $$('.rcpts span', st).map(e => e.getBoundingClientRect()), c = box('.ctrs', st); if (!d || t.length < 3 || !c) return null;
-      const tx = d.right + (innerWidth < 761 ? 12 : 24), sz = Math.min(d.height * .9, innerWidth - 10 - tx), ty = d.top + d.height * .55;                  // three receipts into the counters; closed gets its tick
+      const tx = d.right + (innerWidth < 761 ? 12 : 24), sz = Math.min(d.height * .9, innerWidth - 10 - tx);                  // three receipts into the counters; closed gets its seal (MARKS)
       const out = [...t.map((r, i) => drop([r.left + r.width / 2, r.bottom], [c.left + c.width * (.3 + .2 * i), c.top])),
-              seg([d.left, d.bottom + 12], [Math.min(tx + sz, innerWidth - 8), d.bottom + 12]), tick(tx, ty, sz)];
+              seg([d.left, d.bottom + 12], [Math.min(tx + sz, innerWidth - 8), d.bottom + 12])];
       out.wireTo = [c.left, c.top + c.height / 2];
-      out.dr = [.16, .2, .24, .78, .82].map(t => (ui.time - 8 - t) / .1);
+      out.dr = [.16, .2, .24, .78].map(t => (ui.time - 8 - t) / .1);
       return out; }
   ];
 
@@ -395,9 +374,8 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     return inkPose([wm[0], wm[1], wm[0], wm[1], ...r.map(wire)], { al: k => k < 2 ? 1 : k < 4 ? .7 : .42, wd: k => k < 2 ? 2 : k < 4 ? 1 : .9,
       pu: k => k < 4 ? 2 : 0, tw: k => k === 2 || k === 3 ? .5 : 0, dr: k => k < 4 ? lit * 2 - 1 : lit * 2 - (k - 4) * .14 });
   };
-  /* hero: the sale, told by the same light. Data runs into the slot and comes out as paper; then, always beside the
-     slip and never over it: a signature is written (Signed), links join it to the receipt before (Chained), and the
-     light lets go of the slot, outlines the finished slip and frames its QR like a scanner (Verified). */
+  /* hero: the sale, told by the same light. Data runs into the slot and comes out as paper, and at the end the light lets
+     go of the slot and outlines the finished slip. What each stage leaves on it (signature, chain, seal) is in MARKS. */
   let hs = { on: 0, was: 0, t: -1e9 };
   const heroFeed = (f, e) => {
     const vw = innerWidth, vh = innerHeight, small = vw < 761;
@@ -409,44 +387,36 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       [vw * (.93 - .02 * k), q[1] - vh * lerp(small ? .02 : .05 - .012 * k, .004, e)],
       [Math.min(vw * .98, q[0] + vw * (small ? .16 : .1 + .02 * k)), q[1] + vh * (k % 2 ? .008 : -.006) * (1 - e)], q]);
   };
-  const nextEl = $('#hero-next'), nextAt = (x, y) => { nextEl.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; nextEl._t = performance.now(); };
-  const heroMark = (stage, f, s, el) => {
-    const vw = innerWidth, edge = Math.max(s.right, s.tr), gapR = vw - edge, wide = gapR > 130;
-    if (stage === 1) {
-      /* in the margin when there is one, on the empty space over the half-printed slip when there is not */
-      const side = gapR > 96, w = side ? Math.min(220, gapR - 40) : Math.min(210, s.width * .82), h = w * Autograph.ratio;
-      if (!side && s.top - h < 100) return [];           // the slip has grown into that space: the pen has left the page
-      if (el >= .22) sign(side ? { left: edge + 20, top: Math.min(s.top + s.height * .3, s.bottom - innerHeight * .13 - h) - h * .2, width: w, height: h }
-        : { left: s.left + (s.width - w) / 2, top: s.top - h - 30, width: w, height: h }, el - .22);
-      return [];
-    }
-    if (stage === 2) {
-      /* a real chain: links face-on and edge-on by turns, running to the next receipt (#hero-next) when there is a margin for it */
-      const out = [], face = (x, y, a, b) => wide
-        ? [half(x, y, a, b, 0, -1), half(x, y, a, b, 0, 1)]
-        : [[[x, y - a], [x - b * 1.33, y - a], [x - b * 1.33, y + a], [x, y + a]], [[x, y - a], [x + b * 1.33, y - a], [x + b * 1.33, y + a], [x, y + a]]];
-      if (wide) {
-        const w = 104, x1 = vw - 12 - w, x0 = edge - 4, y = s.top + s.height * .45, a = (x1 + 8 - x0) / 5.2;
-        out.push(...face(x0 + a, y, a, Math.min(22, a * .62)), seg([x0 + a * 1.62, y], [x0 + a * 3.58, y]), ...face(x0 + a * 4.2, y, a, Math.min(22, a * .62)));
-        nextAt(x1, y - 62);
-      } else {
-        const x = edge + gapR / 2, b = Math.min(12, gapR * .24), a = 26, y = s.bottom - 70 - a * 6.4;
-        out.push(...face(x, y, a, b), seg([x, y + a * .6], [x, y + a * 2.6]), ...face(x, y + a * 3.2, a, b), seg([x, y + a * 3.8], [x, y + a * 5.8]));
-      }
-      return out;
-    }
-    if (stage === 3) {
-      const q = f.q.map(([x, y]) => heroView.at(x, y)), xs = q.map(c => c[0]), ys = q.map(c => c[1]);
-      const b = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-      const z = wide ? 74 : Math.min(38, gapR * .56);
-      /* held from outside the paper: lime on white would not read */
-      const l = s.left - 16, r = s.right + 16, t = b.top - 14, u = b.bottom + 8, c = wide ? 20 : 12;
-      return [[[l + c, t], [l - c * .4, t], [l - c * .4, u], [l + c, u]].map(([x, y]) => [Math.min(x, s.left - 5), y]),
-        [[r - c, t], [r + c * .4, t], [r + c * .4, u], [r - c, u]].map(([x, y]) => [Math.max(x, s.right + 5), y]),
-        tick(s.right + (wide ? 54 : (vw - s.right - z) / 2 + 8), (b.top + b.bottom) / 2, z)];
-    }
-    return [];
+  /* where the hero's marks sit, read from the slip every frame. The slip leans, so its edge depends on the height. */
+  const heroSpot = () => {
+    if (!heroView.anchors || !heroView.at) return null;
+    const A = heroView.anchors, f = A.frames[Math.max(0, Math.min(A.frames.length - 1, heroView.frame))], s = heroView.slip(), vw = innerWidth;
+    const edgeAt = y => s.right + (s.tr - s.right) * Math.max(0, Math.min(1, (s.bottom - y) / (s.full || 1)));
+    return { f, s, vw, edgeAt, gap: vw - Math.max(s.right, s.tr) };
   };
+  const signBox = ({ s, vw, gap }) => {
+    /* in the margin when there is one, on the empty space over the half-printed slip when there is not */
+    const side = gap > 96, w = side ? Math.min(220, gap - 40) : Math.min(210, s.width * .82), h = w * Autograph.ratio;
+    if (!side && s.top - h < 100) return null;           // the slip has grown into that space: the pen has left the page
+    return side ? { left: vw - gap + 20, top: Math.min(s.top + s.height * .3, s.bottom - innerHeight * .13 - h) - h * .2, width: w, height: h }
+      : { left: s.left + (s.width - w) / 2, top: s.top - h - 30, width: w, height: h };
+  };
+  /* the chain is hooked through the slip and hangs across to the next receipt (#hero-next), which is a small tag when
+     the margin is narrow */
+  const nextEl = $('#hero-next');
+  const chainSpot = ({ s, vw, edgeAt, gap }, time) => {
+    const wide = gap > 150, sway = reduced ? 0 : Math.sin(time * 1.3) * 3;
+    const k = wide ? { L: 32, W: 19, w: 5, holes: true } : { L: 24, W: 14.5, w: 3.8, holes: true };
+    const y = s.top + s.height * (wide ? .26 : .3), a = [edgeAt(y) - (wide ? 15 : 11), y];
+    if (wide) {
+      const x = Math.min(vw - 12 - 104, a[0] + 230), d = [x + 14, y + 34];
+      return { k, c: [a, [a[0] + 14 + sway, y + 92], [d[0] - 26 + sway, d[1] + 74], d], tag: [x, d[1] - 14], mini: false };
+    }
+    const cx = Math.min(vw - 25, vw - gap / 2), d = [cx, Math.min(y + 128, s.bottom - 96)];
+    return { k, c: [a, [cx + 6 + sway, y - 8], [cx + sway, y + 40], d], tag: [cx - 21, d[1] - 10], mini: true };
+  };
+  const qrBox = ({ f }) => { const q = (heroView.qr || f.q).map(([x, y]) => heroView.at(x, y)), xs = q.map(c => c[0]), ys = q.map(c => c[1]);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; };
   const heroPose = () => {
     const A = heroView.anchors;
     if (!A || !heroView.at) return P.hero;
@@ -454,18 +424,15 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     /* the code is framed only once it is out of the slot */
     const stage = heroView.stage === 3 && !f.qo ? 2 : heroView.stage === 1 && s.full < 80 ? 0 : heroView.stage;   // and nothing to sign before there is paper
     if (stage !== hs.on) hs = { on: stage, was: hs.on, t: now };
-    /* the last picture goes out before the next one is drawn, stroke by stroke */
-    const el = (now - hs.t) / 1000, old = el < .22, st = old ? hs.was : hs.on;
-    const mark = heroMark(st, f, s, old ? 0 : el), feed = heroFeed(f, s.push), done = Math.max(0, Math.min(1, hs.on === 3 ? el * 2.2 : hs.was === 3 ? 1 - el * 2.2 : 0));
-    nextEl.classList.toggle('is-on', st === 2 && now - (nextEl._t || -1e9) < 200);
+    const el = (now - hs.t) / 1000, feed = heroFeed(f, s.push), done = Math.max(0, Math.min(1, hs.on === 3 ? el * 2.2 : hs.was === 3 ? 1 - el * 2.2 : 0));
     const o = 7, up = (x0, x1) => { const t = s.bottom - s.full; return [[x0, s.bottom - 14], [x0, s.bottom - s.full * .45], [x0, s.bottom - s.full * .7], [x1, t]]; };
-    const cs = done >= .5 ? [up(s.right + o, s.tr + o), up(s.left - o, s.tl - o), feed[2], feed[3], ...mark] : [...feed, ...mark];
+    const cs = done >= .5 ? [up(s.right + o, s.tr + o), up(s.left - o, s.tl - o), feed[2], feed[3]] : feed;
     const fed = done >= .5;
     return inkPose(cs, {
-      al: k => k > 3 ? (old ? 1 - el / .22 : 1) : fed ? (k < 2 ? .6 : 0) : [1, .8, .55, .35][k] * (1 - done * 2),
-      wd: k => k > 3 ? 1.15 : fed ? .8 : [1.25, .8, .6, .45][k],
-      pu: k => k > 3 ? 0 : fed ? 1 : [2, 2, 1, 1][k], tw: k => k > 3 || fed ? 0 : [.35, .45, .55, .65][k], sw: k => k > 3 || fed ? 0 : [.4, .5, .6, .7][k],
-      dr: k => k > 3 ? (old ? 1 : (el - .22) * 2.6 - (k - 4) * .2) : fed ? done * 2 - 1 : 1 });
+      al: k => fed ? (k < 2 ? .6 : 0) : [1, .8, .55, .35][k] * (1 - done * 2),
+      wd: k => fed ? .8 : [1.25, .8, .6, .45][k],
+      pu: k => fed ? 1 : [2, 2, 1, 1][k], tw: k => fed ? 0 : [.35, .45, .55, .65][k], sw: k => fed ? 0 : [.4, .5, .6, .7][k],
+      dr: () => fed ? done * 2 - 1 : 1 });
   };
 
   /* narrow anatomy: a leader line climbs the gutter from the explanation to the part of the slip it is about, and two
@@ -596,16 +563,51 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     return t < .5 ? blend(A, T, ease(t * 2)) : blend(T, B, ease(t * 2 - 1));
   };
 
+  /* ---- marks (marks.js): the one thing each scene leaves behind. They undo themselves when the page scrolls back. ---- */
+  let where = '#hero';                                   // the section on screen, or null while one folds into the next
+  const heroIs = n => () => where !== '#hero' ? 'off' : hs.on === n ? 'on' : hs.on < n ? 'back' : 'off';
+  const stepIs = n => () => where !== '#code' ? 'off' : ui.step === n ? 'on' : ui.step < n ? 'back' : 'off';
+  const sc = n => $$('#run-stage .sc')[n], shown = el => el ? parseFloat(getComputedStyle(el).opacity) : 0;
+  const sealSpot = q => { const b = qrBox(q), r = Math.max(26, Math.min(54, q.gap * .42)), y = Math.min((b.top + b.bottom) / 2, q.s.bottom - r);
+    return [Math.min(q.vw - r - 8, q.edgeAt(y) + r * .45), y, r]; };
+  const MARKS = [
+    { dur: 1.9, undo: .9, wait: .2, state: () => { const st = heroIs(1)(), q = st !== 'off' && heroSpot(); return q && !signBox(q) ? 'off' : st; },
+      draw(g, p) { const q = heroSpot(); this.box = q && signBox(q) || this.box; this.box && Marks.sign(g, this.box, p); } },
+    { dur: 1.5, undo: .8, wait: .35, state: heroIs(2),
+      draw(g, p, t) { const q = heroSpot(); if (!q) return; const c = chainSpot(q, t); nextEl.classList.toggle('is-mini', c.mini); nextEl.style.transform = `translate(${c.tag[0].toFixed(1)}px,${c.tag[1].toFixed(1)}px)`;
+        Marks.chain(g, c.c, c.k, p, t); },
+      seen(on, p) { nextEl.classList.toggle('is-on', on && p > .5); } },
+    { dur: 2.1, undo: .9, wait: .25, state: heroIs(3),
+      draw(g, p, t) { const q = heroSpot(); if (!q) return;
+        g.save(); g.beginPath(); g.rect(0, 0, q.vw, q.s.bottom - 3); g.clip();             // the QR may be sliding back into the slot
+        Marks.scan(g, qrBox(q), p / .55); g.restore();
+        Marks.seal(g, ...sealSpot(q), (p - .42) / .58, t); } },
+    /* the code section: the DER step's signature, the links between its receipts, and the closed day's seal */
+    { dur: 1.9, undo: .5, wait: .3, state: stepIs(5),
+      draw(g, p) { const b = box('.pen', sc(5)); b && Marks.sign(g, { left: b.left + b.width * .28, top: b.top, width: b.width * .5, height: b.height * .94 }, p); } },
+    { state: () => ui.cut ? 'off' : stepIs(6)(), at: () => Math.max(0, Math.min(1, (ui.time - 6.3) / .3)),
+      draw(g, p, t) { const r = $$('.blk', sc(6)).map(e => e.getBoundingClientRect()), small = innerWidth < 761; if (r.length < 3) return;
+        g.globalAlpha *= shown(sc(6));
+        for (const i of [0, 1]) { const x = r[i].right - (small ? 34 : 52), e = small ? 9 : 13;
+          Marks.chain(g, [[x, r[i].bottom - e], [x, r[i].bottom], [x, r[i + 1].top], [x, r[i + 1].top + e]], small ? { L: 22, W: 13, w: 3.4, holes: true } : { L: 27, W: 16, w: 4.2, holes: true }, p * 2 - i, t); } } },
+    { state: stepIs(8), at: () => Math.max(0, Math.min(1, (ui.time - 8.74) / .17)),
+      draw(g, p, t) { const d = box('.closed b', sc(8)); if (!d) return; const r = Math.min(d.height * .5, 44, (innerWidth - 8 - d.right) / 2 - 4);
+        g.globalAlpha *= shown(sc(8)); r > 8 && Marks.seal(g, d.right + r + Math.min(20, r * .5), d.top + d.height * .52, r, p, t); } }
+  ];
+  const marksCv = $('#marks'), marks = marksCv && window.Marks && window.Autograph ? Marks.mount(marksCv, MARKS, reduced) : null;
+
   function pose() {
     const y = scrollY;
-    let cur = null, j0 = 0;
+    let cur = null, j0 = 0, mid = false;
     for (let j = 1; j < PLAN.length; j++) {
       const t = Math.max(0, Math.min(1, (y - spans[j][0]) / (spans[j][1] - spans[j][0])));
       if (t <= 0) break;
-      j0 = j;
+      j0 = j; mid = t < 1;
       cur = t >= 1 ? null : mix(cur || get(PLAN[j - 1][1]), get(PLAN[j][1]), t);
     }
     cur = cur || norm(get(PLAN[j0][1]));
+    where = mid ? null : PLAN[j0][0];
+    marks && marks.frame();
     const small = innerWidth < 761;
     return LOOK.map((l, k) => Object.assign({}, l, {
       p: cur.ps[k],
@@ -635,7 +637,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     return out;
   };
   const front = () => heroView.anchors ? 1 - Math.max(0, Math.min(1, (scrollY - (tops[1] - 1.05 * VH())) / (.3 * VH()))) : 0;
-  const strips = Ribbons.mount(cv, { resolve: pose, ink: inkNow, dpr: 1, front, hold: loading, steps: innerWidth < 761 ? 60 : 120, over: overCv ? { canvas: overCv, clip: overRects } : null });
+  const strips = Ribbons.mount(cv, { resolve: pose, dpr: 1, front, hold: loading, steps: innerWidth < 761 ? 60 : 120, over: overCv ? { canvas: overCv, clip: overRects } : null });
 
   /* touch: anything marked data-lit lights up while a pen tip or pulse is on it, and fades shortly after.
      Cheap by design: the element list is cached per section, off-screen sections are skipped, and it runs at ~30Hz. */
@@ -905,6 +907,10 @@ const hero = (() => {
     const tail = span - 5, S = cam.s * dpr;
     /* where a gap sits on the paper: feed() solved for y */
     const A = a / 1e3, B = b / 1e6, where = v => Math.abs(B) < 1e-9 ? v / A : (Math.sqrt(Math.max(0, A * A + 4 * B * v)) - A) / (2 * B);
+    /* where the re-inked QR (inkSlip) lands in this frame, for the scan marks */
+    const qy = [1.899, 2.291].map(where);
+    heroView.qr = qy[1] < span ? [[0, .299], [0, .691], [1, .299], [1, .691]].map(([j, u]) => { const y = qy[j], l = at(xl, y / span), t = tilt0 + (tilt1 - tilt0) * y / span;
+      return [(l + (at(xr, y / span) - l) * u) / AW, (top + y + t * (u - .5)) / AH]; }) : null;
     const head = Math.min(7, where(.018));               // below the torn edge, above the first line of print
     if (tail - head < 6) return;
     const ys = [head, ...cuts.map(where).filter(y => y > head + 3 && y < tail - 3), tail], n = ys.length - 1;
