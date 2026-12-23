@@ -85,6 +85,39 @@
       ctx.stroke();
     }
 
+    /* ink: handwriting, which one cubic per strand cannot draw. `o.ink` returns pen strokes in css px as [x, y, width, t],
+       t being when the pen gets there, with how much is written (`draw`) and how bright it is (`alpha`). */
+    let ink = null;
+    function write(k) {
+      const a = ink.alpha, runs = ink.strokes.map(s => s.filter(p => p[3] <= ink.draw)).filter(s => s.length > 1);
+      if (!runs.length) return;
+      const line = (w, al, from = 0) => {
+        ctx.beginPath();
+        for (const s of runs) s.forEach((p, i) => { if (p[3] >= from) ctx[i && s[i - 1][3] >= from ? 'lineTo' : 'moveTo'](p[0] * k, p[1] * k); });
+        ctx.lineWidth = w * k;
+        ctx.strokeStyle = `rgba(${LIME[0]},${LIME[1]},${LIME[2]},${al})`;
+        ctx.stroke();
+      };
+      line(18, .03 * a); line(8, .07 * a); line(3.6, .14 * a);
+      /* the line itself, as wide as the pen pressed. One path, so it stays even where it crosses itself */
+      ctx.beginPath();
+      for (const s of runs) for (let i = 0; i < s.length; i++) {
+        const [x, y, w] = s[i], r = Math.max(.35, w / 2);
+        ctx.moveTo((x + r) * k, y * k);
+        ctx.arc(x * k, y * k, r * k, 0, Math.PI * 2);
+        if (!i) continue;
+        const [x0, y0, w0] = s[i - 1], r0 = Math.max(.35, w0 / 2), l = Math.hypot(x - x0, y - y0) || 1, nx = -(y - y0) / l, ny = (x - x0) / l;
+        ctx.moveTo((x0 - nx * r0) * k, (y0 - ny * r0) * k);
+        ctx.lineTo((x - nx * r) * k, (y - ny * r) * k);
+        ctx.lineTo((x + nx * r) * k, (y + ny * r) * k);
+        ctx.lineTo((x0 + nx * r0) * k, (y0 + ny * r0) * k);
+        ctx.closePath();
+      }
+      ctx.fillStyle = `rgba(${LIME[0]},${LIME[1]},${LIME[2]},${.95 * a})`;
+      ctx.fill();
+      if (ink.draw < 1) line(9, .5 * a, ink.draw - .02);   // the hot pen tip, as on the strands
+    }
+
     let last = performance.now(), clock = 0, tips = [];
     function frame(now) {
       const dt = Math.min(.05, (now - last) / 1000);
@@ -93,6 +126,7 @@
       boost *= .94;
       if (!reduced) clock += dt * o.speed * (1 + boost);
       if (resolve) strands = resolve().map(defaults);
+      ink = o.ink ? o.ink() : null;
       const d = W / 1200;
       for (const st of strands) if (st.alpha > .01) st.P = poly(st, clock, d);
       /* where the light is right now: pen tips of strands still drawing, and every travelling pulse head */
@@ -108,6 +142,7 @@
           const q = st.P[Math.round(head * STEPS)]; tips.push([q[0] * css, q[1] * css]);
         }
       }
+      if (ink && ink.draw > 0 && ink.draw < 1) { const q = ink.strokes.flat().filter(p => p[3] <= ink.draw).pop(); if (q) tips.push([q[0], q[1]]); }
       /* front: 0 draws the strands behind the page, 1 lifts them whole onto the top canvas, in front of everything
          (the hero uses it so strands can run into the printer's slot); in between it crossfades */
       const front = top && o.front ? Math.max(0, Math.min(1, o.front())) : 0;
@@ -170,6 +205,7 @@
           stroke(p, 2.4 * s.width * d, .95 * a, Math.max(t0, t1 - .05), t1);
         }
       }
+      if (ink && ink.alpha > .01) write(W / canvas.clientWidth);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     }

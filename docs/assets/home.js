@@ -173,7 +173,7 @@ const ui = { run: 0, notes: 0, step: 0, stepAt: 0, time: hasGsap ? 0 : 9 };
 const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
 (() => {
   const cv = $('#strips');
-  if (!cv || !window.Ribbons) return;
+  if (!cv || !window.Ribbons || !window.Autograph) return;
   /* the canvas keeps the tallest viewport height on touch (home.css), so the URL bar never resizes it */
   let H = cv.clientHeight || innerHeight;
   new ResizeObserver(() => { H = cv.clientHeight || innerHeight; }).observe(cv);
@@ -241,11 +241,21 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     wd: LOOK.map((_, k) => val(o.wd, k, 1) / LOOKW(k)), pu: LOOK.map((_, k) => cs[k] ? val(o.pu, k, 0) : 0),
     tw: LOOK.map((_, k) => val(o.tw, k, 0)), sw: LOOK.map((_, k) => val(o.sw, k, 0)), tn: LOOK.map(() => 1),
     dr: LOOK.map((_, k) => cs[k] ? Math.max(0, Math.min(1, val(o.dr, k, 1))) : 1), dim: 1, fill: 0 });
-  /* a signature in six pen strokes, in any box */
-  const signature = b => [[[.02, .78], [.05, .05], [.17, .02], [.14, .56]], [[.14, .56], [.12, .98], [.27, .98], [.29, .56]],
-    [[.29, .56], [.31, .22], [.39, .22], [.41, .56]], [[.41, .56], [.44, .92], [.53, .92], [.56, .44]],
-    [[.56, .44], [.61, .02], [.72, .12], [.67, .56]], [[.67, .56], [.62, 1.06], [.9, .98], [1.03, .36]]]
-    .map(q => q.map(([u, v]) => [b.left + u * b.width, b.top + v * b.height]));
+  /* the signature: a real autograph (autograph.js) in any box, written `el` seconds after its scene starts. The scene asks
+     for it every frame; when it stops asking, the last one fades out where it was. */
+  const WRITE = 1.9;                                     // seconds from first touch to the end of the paraph
+  let sig = null, sigAsked = false;
+  const sign = (b, el) => {
+    const a = Autograph.fit(b);
+    a.strokes = a.strokes.map(s => s.map(p => [p[0], p[1], p[2] * 2.3, p[3]]));
+    sig = { strokes: a.strokes, draw: reduced ? 1 : Math.max(0, Math.min(1, el / WRITE)), alpha: 1 };
+    sigAsked = true;
+  };
+  const inkNow = () => {
+    if (!sigAsked && sig && (sig.alpha -= reduced ? 1 : .08) <= 0) sig = null;
+    sigAsked = false;
+    return sig;
+  };
 
   /* code section: two strands stay the seek bar, two leave it and become part of the scene on screen.
      Several run straight through cards; cards marked data-over get the strand drawn on top of them. */
@@ -294,9 +304,9 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       return [...[.08, .29, .5, .71, .92].map((t, i) => drop([q.left + q.width * t, q.bottom + 3], [c.left + c.width * [.3, .62, .5, .38, .7][i], c.top])),
         ...[.4, .5, .6].map(t => seg([c.left + c.width * t, c.bottom], [h.left + h.width * t, h.top]))]; },
     st => { const b = box('.pen', st); if (!b) return null;
-      /* ECDSA: the device signs, so the strands write a signature on the line, and the bytes below are what it says */
-      const P = (u, v) => [b.left + u * b.width, b.top + v * b.height];
-      const out = signature({ left: P(.28, 0)[0], top: P(0, .04)[1], width: b.width * .5, height: b.height * .84 });
+      /* ECDSA: the device signs, so the light signs on the line, and the bytes below are what it says */
+      sign({ left: b.left + b.width * .28, top: b.top, width: b.width * .5, height: b.height * .94 }, (performance.now() - ui.stepAt) / 1000 - .3);
+      const out = [];
       out.wireTo = [b.left - 2, b.bottom];
       return out; },
     st => { const b = $$('.blk', st); if (b.length < 3) return null;
@@ -354,8 +364,8 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     ];
     sm = ease2(sm, want, ui.step === 7 ? .35 : .16);
     /* each picture draws on stroke by stroke after its step starts, like a pen of light */
-    const el = (performance.now() - ui.stepAt) / 1000, sig = ui.step === 5;
-    const draw = i => got.dr ? Math.max(0, Math.min(1, got.dr[i] ?? 1)) : Math.max(0, Math.min(1, sig ? el * 3.4 - .3 - i * .5 : el * 2.2 - .5 - i * .22));
+    const el = (performance.now() - ui.stepAt) / 1000;
+    const draw = i => got.dr ? Math.max(0, Math.min(1, got.dr[i] ?? 1)) : Math.max(0, Math.min(1, el * 2.2 - .5 - i * .22));
     const dr = [1, Math.min(1, el * 3), draw(7), ...[0, 1, 2, 3, 4, 5, 6].map(draw)];
     const show = [1, wire ? .75 : 0, got[7] ? (got.al ? got.al[7] : 1) : 0, ...[0, 1, 2, 3, 4, 5, 6].map(i => got[i] && !got.off ? (got.al ? got.al[i] : 1) : 0)];
     const width = [1.3, .6, 1, 1.05, 1, 1, 1, 1, 1, 1];
@@ -400,14 +410,15 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       [Math.min(vw * .98, q[0] + vw * (small ? .16 : .1 + .02 * k)), q[1] + vh * (k % 2 ? .008 : -.006) * (1 - e)], q]);
   };
   const nextEl = $('#hero-next'), nextAt = (x, y) => { nextEl.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; nextEl._t = performance.now(); };
-  const heroMark = (stage, f, s) => {
+  const heroMark = (stage, f, s, el) => {
     const vw = innerWidth, edge = Math.max(s.right, s.tr), gapR = vw - edge, wide = gapR > 130;
     if (stage === 1) {
       /* in the margin when there is one, on the empty space over the half-printed slip when there is not */
-      const side = gapR > 96, w = side ? Math.min(220, gapR - 40) : Math.min(210, s.width * .82), h = w * .46;
+      const side = gapR > 96, w = side ? Math.min(220, gapR - 40) : Math.min(210, s.width * .82), h = w * Autograph.ratio;
       if (!side && s.top - h < 100) return [];           // the slip has grown into that space: the pen has left the page
-      return signature(side ? { left: edge + 20, top: Math.min(s.top + s.height * .3, s.bottom - innerHeight * .13 - h) - h * .2, width: w, height: h }
-        : { left: s.left + (s.width - w) / 2, top: s.top - h - 30, width: w, height: h });
+      if (el >= .22) sign(side ? { left: edge + 20, top: Math.min(s.top + s.height * .3, s.bottom - innerHeight * .13 - h) - h * .2, width: w, height: h }
+        : { left: s.left + (s.width - w) / 2, top: s.top - h - 30, width: w, height: h }, el - .22);
+      return [];
     }
     if (stage === 2) {
       /* a real chain: links face-on and edge-on by turns, running to the next receipt (#hero-next) when there is a margin for it */
@@ -445,7 +456,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     if (stage !== hs.on) hs = { on: stage, was: hs.on, t: now };
     /* the last picture goes out before the next one is drawn, stroke by stroke */
     const el = (now - hs.t) / 1000, old = el < .22, st = old ? hs.was : hs.on;
-    const mark = heroMark(st, f, s), feed = heroFeed(f, s.push), done = Math.max(0, Math.min(1, hs.on === 3 ? el * 2.2 : hs.was === 3 ? 1 - el * 2.2 : 0));
+    const mark = heroMark(st, f, s, old ? 0 : el), feed = heroFeed(f, s.push), done = Math.max(0, Math.min(1, hs.on === 3 ? el * 2.2 : hs.was === 3 ? 1 - el * 2.2 : 0));
     nextEl.classList.toggle('is-on', st === 2 && now - (nextEl._t || -1e9) < 200);
     const o = 7, up = (x0, x1) => { const t = s.bottom - s.full; return [[x0, s.bottom - 14], [x0, s.bottom - s.full * .45], [x0, s.bottom - s.full * .7], [x1, t]]; };
     const cs = done >= .5 ? [up(s.right + o, s.tr + o), up(s.left - o, s.tl - o), feed[2], feed[3], ...mark] : [...feed, ...mark];
@@ -454,7 +465,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
       al: k => k > 3 ? (old ? 1 - el / .22 : 1) : fed ? (k < 2 ? .6 : 0) : [1, .8, .55, .35][k] * (1 - done * 2),
       wd: k => k > 3 ? 1.15 : fed ? .8 : [1.25, .8, .6, .45][k],
       pu: k => k > 3 ? 0 : fed ? 1 : [2, 2, 1, 1][k], tw: k => k > 3 || fed ? 0 : [.35, .45, .55, .65][k], sw: k => k > 3 || fed ? 0 : [.4, .5, .6, .7][k],
-      dr: k => k > 3 ? (old ? 1 : (el - .22) * 2.6 - (k - 4) * (st === 1 ? .34 : .2)) : fed ? done * 2 - 1 : 1 });
+      dr: k => k > 3 ? (old ? 1 : (el - .22) * 2.6 - (k - 4) * .2) : fed ? done * 2 - 1 : 1 });
   };
 
   /* narrow anatomy: a leader line climbs the gutter from the explanation to the part of the slip it is about, and two
@@ -624,7 +635,7 @@ const heroView = { anchors: null, frame: 0, stage: 0, at: null, slip: null };
     return out;
   };
   const front = () => heroView.anchors ? 1 - Math.max(0, Math.min(1, (scrollY - (tops[1] - 1.05 * VH())) / (.3 * VH()))) : 0;
-  const strips = Ribbons.mount(cv, { resolve: pose, dpr: 1, front, hold: loading, steps: innerWidth < 761 ? 60 : 120, over: overCv ? { canvas: overCv, clip: overRects } : null });
+  const strips = Ribbons.mount(cv, { resolve: pose, ink: inkNow, dpr: 1, front, hold: loading, steps: innerWidth < 761 ? 60 : 120, over: overCv ? { canvas: overCv, clip: overRects } : null });
 
   /* touch: anything marked data-lit lights up while a pen tip or pulse is on it, and fades shortly after.
      Cheap by design: the element list is cached per section, off-screen sections are skipped, and it runs at ~30Hz. */
