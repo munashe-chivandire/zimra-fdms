@@ -1,343 +1,547 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" class="is-loading">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>zimra-fdms — TypeScript SDK for ZIMRA Fiscalisation</title>
-<meta name="description" content="Open-source TypeScript SDK for the ZIMRA Fiscalisation Data Management System. Direct device registration, mTLS, signed receipts, fiscal days, offline queue and QR codes — no middleware, no per-receipt rent.">
-<meta property="og:title" content="zimra-fdms — Fiscalisation, solved once.">
+<meta name="description" content="Open-source TypeScript SDK for the ZIMRA Fiscalisation Data Management System. Device registration, mTLS, signed and hash-chained receipts, fiscal days, offline queue and QR codes. No middleware, no per-receipt fees.">
+<meta name="theme-color" content="#070807">
+<meta property="og:title" content="zimra-fdms — Fiscalise every sale.">
 <meta property="og:description" content="Open-source TypeScript SDK for ZIMRA FDMS. Verified live against ZIMRA's own validation.">
 <meta property="og:image" content="https://raw.githubusercontent.com/munashe-chivandire/zimra-fdms/assets/assets/logoDark.png">
+<link rel="icon" type="image/svg+xml" href="img/mark.svg">
 <link rel="icon" type="image/png" href="img/favicon.png">
-<script>(function(){try{var t=localStorage.getItem('zf-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/light/style.css">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preload" href="assets/fonts/Satoshi-Black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/Satoshi-Medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/hero/d/f_001.webp" as="image" media="(min-width: 761px)">
+<link rel="preload" href="assets/hero/m/f_001.webp" as="image" media="(max-width: 760px)">
+<link rel="stylesheet" href="assets/receipt.css">
 <link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/transit.css">
+<!-- pages are fetched on hover or touch-down, so Docs is usually here before the transition has covered the screen -->
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<script>try{sessionStorage.getItem('zf-transit')==='1'&&(document.documentElement.classList.add('transit-in'),setTimeout(()=>document.documentElement.classList.remove('transit-in'),4000))}catch(e){}</script>
+<noscript><style>.pl{display:none}html.is-loading{overflow:visible}html.is-loading .brand .mark{opacity:1}.rot .u,.u[data-mk=swipe]{color:var(--lime);clip-path:none}</style></noscript>
 </head>
 <body>
 
-<div id="progress"></div>
-<div class="mesh"><div class="orb orb-a"></div><div class="orb orb-b"></div><div class="orb orb-c"></div></div>
-<div class="grid-lines"></div>
-<div class="grain"></div>
+<!-- preloader: the mark prints off a lime head while fonts, plates and the first hero frames land, then the
+     unprinted sheet feeds down to reveal the hero and the mark flies into the nav brand (home.js) -->
+<div class="pl" id="pl" aria-hidden="true">
+  <div class="pl-sheet"><i class="pl-glow"></i><i class="pl-edge"></i><i class="pl-paper"></i></div>
+  <i class="pl-rule"></i>
+  <div class="pl-mark" id="pl-mark">
+    <svg class="pl-ghost" viewBox="0 0 100 100"><use href="#mark"/></svg>
+    <svg class="pl-ink" viewBox="0 0 100 100"><use href="#mark"/></svg>
+    <i class="pl-head"></i>
+  </div>
+  <div class="pl-ui">
+    <div class="pl-n"><b id="pl-n">000</b><span>%</span></div>
+  </div>
+</div>
 
-<div class="navwrap"><nav id="nav">
-  <a class="brand" href="#top">
-    <img class="mark only-dark" src="img/mark.png" alt="">
-    <img class="mark only-light" src="img/mark-light.png" alt="">
-    zimra-<i>fdms</i></a>
-  <div class="links">
-    <a href="#features">Features</a>
+<div class="grain" aria-hidden="true"></div>
+<!-- the lime light strips run the whole page: they re-pose for each section and sweep in and out between them -->
+<canvas class="strips" id="strips" aria-hidden="true"></canvas>
+<!-- same strands, redrawn above the page only where a [data-over] card sits, so they weave in front of and behind cards -->
+<canvas class="strips strips-over" id="strips-over" aria-hidden="true"></canvas>
+
+<!-- ============================== nav   ============================== -->
+<header class="nav" id="nav"><div class="nav-in">
+  <a class="brand" href="#top" aria-label="zimra-fdms home">
+    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#mark"/></svg>
+    <span>zimra<b>-</b>fdms</span>
+  </a>
+  <nav class="links" aria-label="Sections">
+    <a href="#anatomy">The receipt</a>
     <a href="#code">Code &amp; MCP</a>
     <a href="#notes">Field notes</a>
     <a href="/docs">Docs</a>
-    <a href="https://www.npmjs.com/package/zimra-fdms">npm</a>
+  </nav>
+  <div class="nav-r">
+    <a class="stars" id="ghstats" href="https://github.com/munashe-chivandire/zimra-fdms/stargazers" aria-label="Stars on GitHub">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
+      <b class="num" id="gh-stars">–</b>
+    </a>
+    <a class="btn btn-ink" href="https://github.com/munashe-chivandire/zimra-fdms">GitHub
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+    <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mmenu"><span></span><span></span></button>
   </div>
-  <button class="tt" id="tt" type="button" aria-label="Toggle theme">
-    <i class="ph-light ph-moon i-moon"></i><i class="ph-light ph-sun i-sun"></i>
-  </button>
-  <div class="ghstats" id="ghstats" aria-live="polite">
-    <a class="ghstat stars" id="gh-stars" href="https://github.com/munashe-chivandire/zimra-fdms/stargazers" aria-label="Stars on GitHub">
-      <svg class="gh-star" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
-      <span class="gh-n"><b class="num">0</b><em>stars</em></span></a>
-    <span class="gh-div"></span>
-    <a class="ghstat forks" id="gh-forks" href="https://github.com/munashe-chivandire/zimra-fdms/forks" aria-label="Forks on GitHub">
-      <i class="ph-light ph-git-fork"></i>
-      <span class="gh-n"><b class="num">0</b><em>forks</em></span></a>
-  </div>
-  <a class="pillbtn magnet" href="https://github.com/munashe-chivandire/zimra-fdms">
-    <i class="ph ph-github-logo"></i>GitHub
-    <span class="orb2"><i class="ph ph-arrow-up-right"></i></span></a>
-  <button class="burger" id="burger" type="button" aria-label="Menu"><span></span><span></span></button>
-</nav></div>
-
-<div id="mmenu">
-  <a href="#features"><i class="ph-light ph-squares-four"></i>Features<span class="no"></span></a>
-  <a href="#code"><i class="ph-light ph-code"></i>Code &amp; MCP<span class="no"></span></a>
-  <a href="#notes"><i class="ph-light ph-notebook"></i>Field notes<span class="no"></span></a>
-  <a href="/docs"><i class="ph-light ph-book-open"></i>Docs<span class="no"></span></a>
-  <a href="https://www.npmjs.com/package/zimra-fdms"><i class="ph-light ph-package"></i>npm<span class="no"></span></a>
-  <a href="https://github.com/munashe-chivandire/zimra-fdms"><i class="ph-light ph-github-logo"></i>GitHub<span class="no"></span></a>
+</div></header>
+<div class="mmenu" id="mmenu">
+  <a href="#anatomy">The receipt</a>
+  <a href="#code">Code &amp; MCP</a>
+  <a href="#notes">Field notes</a>
+  <a href="/docs">Docs</a>
+  <a href="https://github.com/munashe-chivandire/zimra-fdms">GitHub</a>
+  <a href="https://www.npmjs.com/package/zimra-fdms">npm</a>
 </div>
 
-<div class="wrap" id="top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 100 100">
+    <path d="M10 12h80v23H10z" fill="#C6FF3D"/><path d="M65 35h25L35 67H10z" fill="#6A9A0E"/>
+    <path d="M10 67h75l5 3.7-5 3.7 5 3.7-5 3.6 5 3.7-5 3.6H10z" fill="#C6FF3D"/>
+  </symbol>
+</svg>
 
-<header>
-  <div>
-    <div class="kicker" data-intro><span class="dot"></span><b>main</b><span class="sep">—</span>v0.4.0
-      <span class="sep">·</span>MIT<span class="sep">·</span>Harare, Zimbabwe</div>
-    <h1 id="headline">
-      <span class="w"><span>Fiscalisation,</span></span><br>
-      <span class="w"><span>solved&nbsp;<em class="accent" style="font-style:normal">once.</em></span></span>
-    </h1>
-    <p class="lede" data-intro>The open-source TypeScript SDK for ZIMRA's Fiscalisation Data Management
-    System. Talk <b>directly</b> to FDMS with your own device certificates —
-    <b>no middleware, no per-receipt rent.</b></p>
-    <div class="hero-row" data-intro>
-      <a class="btn btn-blue magnet" href="https://github.com/munashe-chivandire/zimra-fdms">View on GitHub
-        <span class="orb2"><i class="ph ph-arrow-up-right"></i></span></a>
-      <a class="btn btn-line magnet" href="/docs#quick-start">Read the docs
-        <span class="orb2"><i class="ph ph-arrow-right"></i></span></a>
+<main id="top">
+
+<!-- ============================== hero: printer scrub ============================== -->
+<section class="hero" id="hero" aria-label="zimra-fdms prints a fiscal receipt">
+  <div class="hero-pin">
+    <!-- one endless drift per stage (ChatGPT plates, mirror-tiled so the loop has no seam) -->
+    <!-- one still pattern per stage (ChatGPT, design/gen/raw/zf-pat-*.png), crossfaded; nothing drifts under the strips -->
+    <div class="loops" aria-hidden="true">
+      <div class="loop is-on"><i style="background-image:url(img/bg/pat-print.webp)"></i></div>
+      <div class="loop"><i style="background-image:url(img/bg/pat-sign.webp)"></i></div>
+      <div class="loop" style="--o:.2"><i style="background-image:url(img/bg/pat-chain.webp)"></i></div>
+      <div class="loop"><i style="background-image:url(img/bg/pat-verify.webp)"></i></div>
+      <canvas class="pat" id="pat"></canvas>
     </div>
-    <div class="term" data-intro>
-      <div class="term-bar"><span></span><span></span><span></span><b>zsh — pos</b>
-        <button class="copybtn" id="copy" type="button">Copy</button></div>
-      <div class="term-body">
-        <div><span class="ps">➜</span> <span class="cmd" id="typed"></span><span class="caret"></span></div>
+    <img class="plate hero-plate" id="strips-still" src="img/bg/hero.webp" alt="" aria-hidden="true">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <canvas class="hero-canvas" id="printer" aria-hidden="true"></canvas>
+    <!-- the receipt after this one, at the other end of the chain -->
+    <div class="hero-next" id="hero-next" aria-hidden="true"><b>29</b><span>prev</span><em>q8mX…1xM=</em></div>
+    <i class="hero-rest"></i><i class="hero-close"></i>
+    <div class="hero-floor" aria-hidden="true"></div>
+
+    <div class="hero-copy">
+      <div class="stage is-on" data-stage="0">
+        <h1 class="display" id="headline">
+          <span class="ln"><span>Fiscalise</span></span>
+          <span class="ln"><span>every <span class="rot" id="rot"><em class="u" data-mk="hero-sale">sale.</em></span></span></span>
+        </h1>
+        <p class="lede">Talk straight to ZIMRA's fiscal backend with your own device certificate.
+          No middleware. No per-receipt fees. Every receipt signed, chained and accepted.</p>
+        <div class="cta">
+          <button class="npm" id="copy" type="button" aria-label="Copy install command">
+            <span class="ps">$</span><span class="cmd">npm i zimra-fdms</span>
+            <span class="cp" id="copy-label">Copy</span>
+          </button>
+          <a class="btn btn-ghost" href="/docs#quick-start">Read the docs
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+
+      <div class="stage" data-stage="1">
+        <h2 class="display">Signed.</h2>
+        <p class="tech">ECDSA P-256 · SHA-256 · ASN.1 DER</p>
+        <p class="lede">The canonical signing string, cent-exact, with every tax concatenated in the order
+          FDMS expects. Get one byte wrong and ZIMRA answers <code>RCPT020</code> with no further detail.</p>
+      </div>
+
+      <div class="stage" data-stage="2">
+        <h2 class="display">Chained.</h2>
+        <p class="tech">previousReceiptHash → receiptHash</p>
+        <p class="lede">Each receipt carries the hash of the one before it. The SDK keeps that chain on disk,
+          survives a crash mid-request and reconciles on restart, so every global number lands exactly once.</p>
+      </div>
+
+      <div class="stage" data-stage="3">
+        <h2 class="display">Verified.</h2>
+        <p class="tech" id="vcode">7C3A-91F0-4BD2-E865 · sample</p>
+        <p class="lede">A verification code and QR on every slip, in the exact format ZIMRA's portal checks.
+          Live against FDMS: zero validation errors.</p>
       </div>
     </div>
-  </div>
 
-  <aside class="receipt" id="receipt" aria-label="Live test results">
-    <div class="rc-head">ZIMRA FDMS · TEST ENVIRONMENT</div>
-    <div class="rc-title">FISCAL VERIFICATION</div>
-    <hr>
-    <div class="row"><span>Validation errors</span><span class="dots"></span><b data-count="0">0</b></div>
-    <div class="row"><span>Regression tests</span><span class="dots"></span><b data-count="48">0</b></div>
-    <div class="row"><span>Offline window</span><span class="dots"></span><b><span data-count="72">0</span>h</b></div>
-    <div class="row"><span>Runtime deps</span><span class="dots"></span><b data-count="1">0</b></div>
-    <hr>
-    <div class="row"><span>Device</span><span class="dots"></span><span>GOKOSDK001</span></div>
-    <div class="row"><span>Signature</span><span class="dots"></span><span>ECDSA · DER</span></div>
-    <span class="stamp">INVOICE IS VALID ✓</span>
-    <div class="rc-foot">
-      <div class="barcode" aria-hidden="true"></div>
-      <div class="rc-no">FDN 0000037367<br>29.07.2026</div>
+    <!-- social proof rides the first fold, then gives the floor to the step indicator -->
+    <div class="voices" id="voices" hidden aria-label="What people are saying">
+      <p class="voices-label">Release week, on X</p>
+      <div class="tweets" id="tweets"></div>
     </div>
-  </aside>
-</header>
-</div>
 
-<div class="wrap">
-
-<!-- Curated testimonial wall. Content lives in data/tweets.json; the renderer in home.js
-     unhides this section only when there is at least one publishable tweet. -->
-<section id="voices" hidden aria-label="What people are saying about zimra-fdms">
-  <div class="tweets" id="tweets"></div>
+    <ol class="hero-steps" aria-hidden="true">
+      <li class="is-on"><i></i>Print</li><li><i></i>Sign</li><li><i></i>Chain</li><li><i></i>Verify</li>
+    </ol>
+  </div>
 </section>
 
-<section id="features">
-  <div class="sec-head">
-    <span class="sk" data-rv><i>///</i>what-it-handles</span>
-    <h2 data-rv>The parts every DIY<br>integration <span class="accent">gets wrong</span></h2>
-    <p data-rv>Every Zimbabwean POS, invoicing and accounting product has to integrate FDMS. The spec is
-    stateful, cryptographic and unforgiving — this SDK does the hard parts once, in the open.</p>
-  </div>
-  <div class="bento">
-    <div class="card w7"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-link"></i></span>
-      <h3>Hash-chained receipt signing</h3>
-      <p>Canonical signing strings, cents-exact rounding, tax concatenation and the receipt-to-receipt
-      hash chain — computed and DER-signed for you. Get one byte wrong on your own and FDMS answers
-      with <code>RCPT020</code> and no further explanation.</p>
-    </div></div>
-    <div class="card w5"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-shield-check"></i></span>
-      <h3>Registration &amp; certificates</h3>
-      <p>ECDSA P-256 keys, the exact CSR subject ZIMRA requires, activation-key registration and
-      renewal before expiry.</p>
-    </div></div>
-    <div class="card w5"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-sun-horizon"></i></span>
-      <h3>Fiscal day lifecycle</h3>
-      <p>Open, accumulate, close. Counters tracked per tax, currency and money type — then sorted and
-      signed exactly the way the backend verifies them.</p>
-    </div></div>
-    <div class="card w7"><div class="card-in">
-      <span class="ico gold"><i class="ph-light ph-cell-signal-slash"></i></span>
-      <h3>Offline queue — built for real infrastructure</h3>
-      <p>Power cuts and dead links don't stop sales. Receipts sign and number at the moment of sale,
-      append to a journal that is never rewritten, and flush in order when connectivity returns,
-      inside FDMS's 72-hour grace window.</p>
-    </div></div>
-    <div class="card"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-qr-code"></i></span>
-      <h3>Verification QR codes</h3>
-      <p>The exact data string ZIMRA's validation portal expects, ready to print on every receipt.</p>
-    </div></div>
-    <div class="card"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-warning-diamond"></i></span>
-      <h3>Errors that explain themselves</h3>
-      <p>Every code carries a colour, a cause, a fix and whether the day can still be closed, plus a
-      support code a cashier can read out. <code>RCPT030</code>, <code>RCPT012</code> and friends,
-      as observed live.</p>
-    </div></div>
-    <div class="card"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-lock-key"></i></span>
-      <h3>mTLS, no HTTP dependency</h3>
-      <p>Mutual TLS on plain <code>node:https</code> with one keep-alive agent per device. The fiscal
-      core itself depends on nothing at all.</p>
-    </div></div>
-    <div class="card w5"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-device-mobile"></i></span>
-      <h3>Runs anywhere, including Android</h3>
-      <p>The engine has no platform imports: no <code>node:*</code>, no <code>Buffer</code>, no
-      WebCrypto. Hashing is plain TypeScript. Node, Bun, Deno, browsers, and React Native with the
-      device key sealed in Android Keystore.</p>
-    </div></div>
-    <div class="card w7"><div class="card-in">
-      <span class="ico gold"><i class="ph-light ph-lightning-slash"></i></span>
-      <h3>Crash-safe by construction</h3>
-      <p>A pending-submit marker goes to disk before every request. Kill the process at any
-      instruction, restart, call <code>reconcile()</code>: FDMS ends up with every global number
-      exactly once. Tested by killing the device at every write and every network call.</p>
-    </div></div>
-    <div class="card w7"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-flask"></i></span>
-      <h3>A simulator and published vectors</h3>
-      <p><code>npx zimra-fdms-simulator</code> is a local FDMS with real mutual TLS that replays the
-      validation codes seen live. Conformance vectors let a port in any language prove it signs
-      exactly as FDMS expects.</p>
-    </div></div>
-    <div class="card w5"><div class="card-in">
-      <span class="ico"><i class="ph-light ph-coins"></i></span>
-      <h3>Integer cents, always</h3>
-      <p>FDMS signs over cents. Amounts are whole units or <code>cents("11.50")</code>; a float that
-      might be 11.499999 is refused instead of rounded, so a signature never drifts.</p>
-    </div></div>
-  </div>
-  <a class="sec-cta" href="/docs#api-fiscaldevice" data-rv>
-    <span><b>Every method, typed and documented</b>Full API reference — FiscalDevice, the offline
-    queue, signing utilities and every exported type.</span>
-    <i class="ph ph-arrow-right"></i>
-  </a>
-</section>
+<!-- ============================== anatomy ============================== -->
+<section class="anatomy" id="anatomy">
+  <div class="an-pin">
+    <div class="an-head">
+      <h2 class="display sm">Anatomy of a<br><em class="u" data-mk="scribble">fiscal</em> receipt.</h2>
+      <p class="lede">The SDK computes every line on a slip. This one is a sample, to show what goes into each.</p>
+    </div>
 
-<section id="code">
-  <span id="mcp"></span>
-  <div class="sec-head">
-    <span class="sk" data-rv><i>///</i>developer-experience</span>
-    <h2 data-rv>A full fiscal day in a <span class="accent">screenful</span></h2>
-    <p data-rv>Three calls from code — or three sentences to your agent. The same binary is a Model
-    Context Protocol server built on the stateless <b>MCP&nbsp;2026-07-28</b> spec, so Claude Code or
-    any MCP client can run the day through eight fully-typed tools.</p>
-  </div>
-  <div class="code-split">
-    <div class="code-copy">
-      <div class="step" data-rv><span class="n">01</span><div><b>Register once</b>
-        <p>The test portal issues device credentials in minutes — no paperwork. One call generates keys, builds ZIMRA's exact CSR and returns your certificate.</p></div></div>
-      <div class="step" data-rv><span class="n">02</span><div><b>Sell all day — from code or conversation</b>
-        <p>Counters, global numbers, hash chain, signature and QR — every receipt fully fiscalised by one method call, or one plain-language sentence over MCP.</p></div></div>
-      <div class="step" data-rv><span class="n">03</span><div><b>Close with confidence</b>
-        <p>Day counters are accumulated, sorted and signed the way FDMS verifies them. No spreadsheet reconciliation at midnight.</p></div></div>
-      <div class="step" data-rv><span class="n">04</span><div><b>One profile, one hash chain</b>
-        <p>Day state lives on disk in the CLI's profile directory, never in the session — open a day from the terminal, sell through the agent, close from either.</p></div></div>
-    </div>
-    <div class="code-pane">
-    <div class="codewin" data-rv>
-      <div class="term-bar"><span></span><span></span><span></span>
-        <button class="code-tab active" id="tab-sdk" type="button">pos.ts</button>
-        <button class="code-tab" id="tab-mcp" type="button">zsh — claude</button>
-        <span class="lang" id="codelang">TypeScript</span>
-        <button class="copybtn" id="copycode" type="button">Copy</button></div>
-<pre><code id="codeblock"><span class="ln"><span class="tk">import</span> { FiscalDevice } <span class="tk">from</span> <span class="ts">"zimra-fdms"</span>;</span>
-<span class="ln">&nbsp;</span>
-<span class="ln"><span class="tk">const</span> device = <span class="tk">new</span> <span class="tf">FiscalDevice</span>(identity, credentials);</span>
-<span class="ln">&nbsp;</span>
-<span class="ln"><span class="tk">await</span> device.<span class="tf">getConfig</span>();   <span class="tc">// tax tables, QR base URL</span></span>
-<span class="ln"><span class="tk">await</span> device.<span class="tf">openDay</span>();</span>
-<span class="ln">&nbsp;</span>
-<span class="ln hl"><span class="tk">const</span> sale = <span class="tk">await</span> device.<span class="tf">submitReceipt</span>({</span>
-<span class="ln hl">  currency: <span class="ts">"USD"</span>,</span>
-<span class="ln hl">  invoiceNo: <span class="ts">"INV-0001"</span>,</span>
-<span class="ln hl">  lines: [{ name: <span class="ts">"Consulting"</span>, price: <span class="tn">115</span>, quantity: <span class="tn">1</span>, taxId: <span class="tn">513</span> }],</span>
-<span class="ln hl">  payments: [{ moneyType: <span class="ts">"Cash"</span>, amount: <span class="tn">115</span> }],</span>
-<span class="ln hl">});</span>
-<span class="ln"><span class="tc">// counters, global numbers, hash chain, signature, QR — handled</span></span>
-<span class="ln">console.<span class="tf">log</span>(sale.qrData);</span>
-<span class="ln">&nbsp;</span>
-<span class="ln"><span class="tk">await</span> device.<span class="tf">closeDay</span>();    <span class="tc">// signed fiscal-day counters</span></span></code></pre>
-<pre id="mcpblock" hidden><code><span class="ln"><span class="tc">$</span> claude mcp add zimra-fdms -- npx zimra-fdms mcp</span>
-<span class="ln">&nbsp;</span>
-<span class="ln"><span class="tc">&gt; open a fiscal day and ring up two loaves of bread, cash</span></span>
-<span class="ln">&nbsp;</span>
-<span class="ln"><span class="tf">⏺</span> zimra-fdms · <span class="tk">open_fiscal_day</span></span>
-<span class="ln hl">  <span class="ts">Fiscal day 8 opened.</span></span>
-<span class="ln"><span class="tf">⏺</span> zimra-fdms · <span class="tk">submit_receipt</span></span>
-<span class="ln hl">  <span class="ts">Receipt 1 (global no 12) accepted — total 5.00 USD.</span></span>
-<span class="ln hl">  <span class="ts">QR data ready to print. Hash chain advanced.</span></span>
-<span class="ln">&nbsp;</span>
-<span class="ln"><span class="tc">// verified live: npm run test:e2e:mcp</span></span></code></pre>
-    </div>
+    <div class="an-stage">
+      <div class="an-paper-wrap">
+        <div class="an-paper" id="an-paper">
+          <div class="receipt" id="an-receipt"></div>
+          <div class="an-hl" id="an-hl" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="an-notes" aria-hidden="true"><p class="an-note" id="an-note"></p></div>
+
+      <ol class="an-list" id="an-list">
+        <li data-part="seller"><span class="n">01</span><div><b>Taxpayer header</b>
+          <p>Name, TIN and branch address come from <code>getConfig()</code>, never typed by hand, so they always
+          match what ZIMRA registered.</p></div></li>
+        <li data-part="meta"><span class="n">02</span><div><b>Counters and numbers</b>
+          <p>Fiscal day, receipt counter and global number, persisted across restarts. A gap here is
+          <code>RCPT012</code>, a Red error that locks the day.</p></div></li>
+        <li data-part="lines"><span class="n">03</span><div><b>Lines in integer cents</b>
+          <p>Amounts are whole units or <code>cents("11.50")</code>. A float like 11.4999 is refused, not rounded,
+          so a signature never drifts.</p></div></li>
+        <li data-part="tax"><span class="n">04</span><div><b>Tax counters</b>
+          <p>Accumulated per tax, currency and money type, then sorted in the enum order FDMS verifies,
+          Cash before Card. Not alphabetical.</p></div></li>
+        <li data-part="verify"><span class="n">05</span><div><b>Verification code</b>
+          <p>The first 16 hex characters of an MD5 over the device's DER signature, grouped in fours. Read it out
+          and the customer can check it by hand.</p></div></li>
+        <li data-part="qr"><span class="n">06</span><div><b>The QR</b>
+          <p>Portal URL, 10-digit device ID, date, 10-digit global number and that same hash. Scan a real one and
+          ZIMRA says <em>Invoice is valid.</em></p></div></li>
+      </ol>
     </div>
   </div>
-  <a class="sec-cta" href="/docs#fiscal-day" data-rv>
-    <span><b>The fiscal day, start to finish</b>State persistence, counter accumulation, the
-    asynchronous close and how to recover a lost day.</span>
-    <i class="ph ph-arrow-right"></i>
-  </a>
-  <a class="sec-cta" href="/docs#mcp" data-rv>
-    <span><b>MCP server setup &amp; tool reference</b>Adding it to Claude Code, the profile model,
-    and all eight tools documented.</span>
-    <i class="ph ph-arrow-right"></i>
-  </a>
 </section>
 
-<section id="notes">
-  <div class="sec-head">
-    <span class="sk gold" data-rv><i>///</i>field-notes</span>
-    <h2 data-rv>Documented <span class="gold">nowhere else</span></h2>
-    <p data-rv>Knowledge that cost real fiscal days to earn — shipped as defaults, pinned by a regression suite.</p>
-  </div>
-  <div class="notes">
-    <div class="note" data-rv><div></div><div style="grid-column:2"><b>Signatures must be ASN.1 <code>DER</code></b>
-      <p>FDMS silently rejects the raw P1363 signatures WebCrypto produces. The SDK converts to DER by
-      default — the difference between "Invoice is valid" and a day of RCPT020.</p></div></div>
-    <div class="note" data-rv><div></div><div style="grid-column:2"><b>Counter order is <code>enum</code> order</b>
-      <p>BalanceByMoneyType counters sort Cash-before-Card by enum position, not alphabetically.
-      One swapped pair fails the whole day-close signature.</p></div></div>
-    <div class="note" data-rv><div></div><div style="grid-column:2"><b>CSR subject is <code>ZIMRA-serial-id₁₀</code></b>
-      <p>The certificate request's CN must match ZIMRA's device-name format exactly, with the device ID
-      zero-padded to ten digits.</p></div></div>
-    <div class="note" data-rv><div></div><div style="grid-column:2"><b>The test environment is <code>self-service</code></b>
-      <p>No paperwork to start: the FDMS test portal issues device credentials in minutes. Install to
-      ZIMRA-validated invoice in one sitting.</p></div></div>
-  </div>
-  <a class="sec-cta gold" href="/docs#gotchas" data-rv>
-    <span><b>The rest of what FDMS never wrote down</b>Canonical signing strings, counter ordering,
-    timezone traps and the error codes that explain themselves.</span>
-    <i class="ph ph-arrow-right"></i>
-  </a>
-</section>
+<!-- ============================== run the day: pinned, scroll-scrubbed, snaps per step ============================== -->
+<!-- Every value on screen is real output: the signing string follows signing.ts, the hash is SHA-256 of it and the
+     signature is a genuine P-256 DER signature (throwaway key, not the device's). -->
+<section class="run" id="code" aria-label="What one sale does, step by step">
+  <div class="run-pin">
+    <canvas class="run-dither" id="run-dither" aria-hidden="true"></canvas>
 
-<section>
-  <div class="goko" data-rv><div class="goko-in">
-    <div>
-      <span class="sk gold"><i>///</i>going-to-production</span>
-      <h2>The code is solved.<br>The <span class="gold">paperwork</span> is human.</h2>
-      <p>Live fiscalisation still needs ZIMRA onboarding: sample-document approval, live device
-      registration, ITF263, ongoing compliance. Goko Consultancy &amp; Training&nbsp;Services
-      handles that path&nbsp;end-to-end.</p>
+    <div class="run-left">
+      <div class="run-head">
+        <p class="run-count"><b id="run-n">01</b> / 09</p>
+        <ol class="run-steps" id="run-steps">
+          <li><h3>getConfig()</h3><p>Mutual TLS: the device proves itself with its own certificate, and FDMS answers with the tax table and the QR base URL.</p></li>
+          <li><h3>openDay()</h3><p>Day 20 opens. Counters reset, the receipt counter starts at zero and a fresh hash chain begins.</p></li>
+          <li><h3>Integer cents</h3><p>120.00 becomes 12000 before anything is signed. 19.99 × 100 in floating point is not 1999, so it is refused, not rounded.</p></li>
+          <li><h3>The signing string</h3><p>Eight fields joined in the exact order FDMS rebuilds them on its side. One byte off and the signature fails.</p></li>
+          <li><h3>SHA-256</h3><p>64 rounds of mixing per block of the string. The next receipt carries the result as its previousReceiptHash.</p></li>
+          <li><h3>Signed, in DER</h3><p>ECDSA with the device's P-256 key. WebCrypto returns raw r and s, which FDMS rejects, so the SDK wraps them in ASN.1 DER.</p></li>
+          <li><h3>Chained</h3><p>Receipt 29 carries receipt 28's hash. Break one link and every receipt after it comes back Red.</p></li>
+          <li><h3>Code and QR</h3><p>MD5 over the signature, first 16 hex characters: the code on the slip and the end of the QR link. This one is a sample.</p></li>
+          <li><h3>closeDay()</h3><p>The receipts add up into counters, sorted the way FDMS checks them, Cash before Card, then signed. Day 20 closes clean.</p></li>
+        </ol>
+      </div>
+
+      <div class="win run-win" id="run-win">
+        <div class="win-bar">
+          <span class="ftab"><i class="ts">TS</i>pos.ts</span>
+          <span class="win-meta">src / checkout</span>
+          <button class="copy" id="copycode" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>Copy</span></button>
+        </div>
+<pre><code id="runcode"><span class="l"><span class="k">import</span> <span class="o">{</span> <span class="t">FiscalDevice</span> <span class="o">}</span> <span class="k">from</span> <span class="s">"zimra-fdms"</span><span class="o">;</span></span>
+<span class="l"><span class="k">const</span> device <span class="o">=</span> <span class="k">new</span> <span class="t">FiscalDevice</span><span class="o">(</span>id<span class="o">,</span> creds<span class="o">);</span></span>
+<span class="l" data-s="0"><span class="k">await</span> device<span class="o">.</span><span class="f">getConfig</span><span class="o">();</span></span>
+<span class="l" data-s="1"><span class="k">await</span> device<span class="o">.</span><span class="f">openDay</span><span class="o">();</span></span>
+<span class="l" data-s="3 4 5 6"><span class="k">const</span> sale <span class="o">=</span> <span class="k">await</span> device<span class="o">.</span><span class="f">submitReceipt</span><span class="o">({</span></span>
+<span class="l" data-s="3">  <span class="p">currency</span><span class="o">:</span> <span class="s">"USD"</span><span class="o">,</span> <span class="p">invoiceNo</span><span class="o">:</span> <span class="s">"INV-0029"</span><span class="o">,</span></span>
+<span class="l" data-s="2">  <span class="p">lines</span><span class="o">: [{</span> <span class="p">name</span><span class="o">:</span> <span class="s">"FDMS integration audit"</span><span class="o">,</span></span>
+<span class="l" data-s="2">    <span class="p">price</span><span class="o">:</span> <span class="n">120</span><span class="o">,</span> <span class="p">quantity</span><span class="o">:</span> <span class="n">1</span><span class="o">,</span> <span class="p">taxId</span><span class="o">:</span> <span class="n">513</span> <span class="o">}],</span></span>
+<span class="l" data-s="2">  <span class="p">payments</span><span class="o">: [{</span> <span class="p">moneyType</span><span class="o">:</span> <span class="s">"Cash"</span><span class="o">,</span></span>
+<span class="l" data-s="2">    <span class="p">amount</span><span class="o">:</span> <span class="n">120</span> <span class="o">}],</span></span>
+<span class="l" data-s="3 4 5 6"><span class="o">});</span></span>
+<span class="l" data-s="7"><span class="f">print</span><span class="o">(</span>sale<span class="o">.</span><span class="p">verificationCode</span><span class="o">,</span> sale<span class="o">.</span><span class="p">qrData</span><span class="o">);</span></span>
+<span class="l" data-s="8"><span class="k">await</span> device<span class="o">.</span><span class="f">closeDay</span><span class="o">();</span></span></code></pre>
+        <div class="win-foot" aria-hidden="true"><span class="run-dot"></span><span id="win-step">getConfig()</span>
+          <span class="win-sp"></span><span>zimra-fdms 0.4.1</span><span>FDMS test</span></div>
+      </div>
     </div>
-    <a class="btn btn-gold magnet" href="mailto:shaunchivandire@gmail.com?subject=ZIMRA%20fiscalisation%20onboarding">Talk to Goko
-      <span class="orb2"><i class="ph ph-arrow-up-right"></i></span></a>
-  </div></div>
+
+    <div class="run-stage" id="run-stage" aria-hidden="true">
+      <!-- 0 · mTLS handshake, then the config it unlocks -->
+      <div class="sc sc-tls">
+        <div class="tls-ends">
+          <div class="node node-dev" data-lit><span class="node-k">Device</span><b>GOKOSDK001</b><span class="cert">device cert · P-256</span></div>
+          <div class="node node-srv" data-lit><span class="node-k">FDMS</span><b>fdmsapitest.<wbr>zimra.co.zw</b><span class="cert">ZIMRA CA</span></div>
+        </div>
+        <div class="tls-rows">
+          <div class="tls-row"><span>ClientHello</span></div>
+          <div class="tls-row is-back"><span>server cert + request for yours</span></div>
+          <div class="tls-row"><span>device cert + proof of key</span></div>
+          <div class="tls-row is-back"><span>verified</span></div>
+        </div>
+        <div class="lock"><svg viewBox="0 0 24 24"><path class="shackle" d="M8 11V8a4 4 0 0 1 8 0v3"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg><span>mTLS, both ends proven</span></div>
+        <dl class="cfg" data-lit>
+          <div><dt>operatingMode</dt><dd>Online</dd></div>
+          <div class="is-key"><dt>applicableTaxes</dt><dd>513 · Non-VAT 0%</dd></div>
+          <div><dt>qrUrl</dt><dd>fdmstest.zimra.co.zw</dd></div>
+        </dl>
+      </div>
+
+      <!-- 1 · open the day: what resets, and the one number that never does -->
+      <div class="sc sc-day">
+        <span class="node-k">Fiscal day</span>
+        <div class="odo"><span class="odo-col"><b>1</b><b>2</b></span><span class="odo-col"><b>9</b><b>0</b></span></div>
+        <div class="status" data-lit><i></i><span>FiscalDayOpened</span></div>
+        <div class="resets">
+          <div class="rst"><span>receiptCounter</span><b><i>6</i><i>0</i></b></div>
+          <div class="rst"><span>day counters</span><b><i>612.50</i><i>0.00</i></b></div>
+          <div class="rst"><span>previousReceiptHash</span><b><i>kR2v…8Qo=</i><i>none yet</i></b></div>
+          <div class="rst is-kept"><span>receiptGlobalNo</span><b><i>27</i><i>27, carries on</i></b></div>
+        </div>
+      </div>
+
+      <!-- 2 · integer cents: the point drops out -->
+      <div class="sc sc-cents">
+        <div class="cents-big"><i>1</i><i>2</i><i>0</i><i class="pt">.</i><i>0</i><i>0</i></div>
+        <ul class="c-list">
+          <li><code>120</code><span>12000</span></li>
+          <li><code>cents("19.99")</code><span>1999</span></li>
+          <li class="is-bad"><code>19.99 * 100</code><span><s>1998.9999999999998</s><em>refused</em></span></li>
+        </ul>
+      </div>
+
+      <!-- 3 · the signing string: eight fields, one line -->
+      <div class="sc sc-str">
+        <div class="chips" id="chips"></div>
+        <div class="tape" data-lit><span class="node-k">One string, no separators<em id="tape-n">0 bytes</em></span><p id="tape"></p></div>
+      </div>
+
+      <!-- 4 · SHA-256, computed live: every state on screen is the real one for this string -->
+      <div class="sc sc-sha">
+        <div class="sha-in">
+          <div class="sha-blk"><span>block 1</span><i style="--d:1"></i><em>64 bytes</em></div>
+          <div class="sha-blk"><span>block 2</span><i style="--d:.594"></i><em>38 + padding</em></div>
+        </div>
+        <div class="sha-core">
+          <span class="node-k">256 bits of state<em id="sha-n">round 0 / 64</em></span>
+          <div class="sha-grid"><ol id="sha-l"></ol><canvas id="sha-cv"></canvas><ol id="sha-w"></ol></div>
+        </div>
+        <div class="hashbox" data-lit><span class="node-k">receiptHash · base64</span><b id="hashout"></b></div>
+      </div>
+
+      <!-- 5 · raw r|s becomes DER -->
+      <div class="sc sc-der">
+        <div class="pen"><span class="node-k">Device key</span></div>
+        <div class="verdict"><p class="v-raw"><b>Raw r + s</b><span>64 bytes</span><em>RCPT020</em></p><p class="v-der"><b>ASN.1 DER</b><span>70 bytes</span><em>Valid</em></p></div>
+        <div class="bytes" id="bytes" data-over></div>
+        <div class="der-key"><span><i class="kq"></i><code>30 44</code>sequence, 68 bytes</span><span><i class="kr"></i><code>02 20</code>r, 32 bytes</span><span><i class="ks"></i><code>02 20</code>s, 32 bytes</span></div>
+      </div>
+
+      <!-- 6 · the chain -->
+      <div class="sc sc-chain">
+        <div class="blk" data-over data-lit><p><span>Receipt 28</span><em>215.00</em><u></u></p><dl><dt>prev</dt><dd>first of the day</dd><dt>hash</dt><dd class="h"></dd></dl></div>
+        <div class="blk" data-lit><p><span>Receipt 29</span><em>120.00</em><u></u></p><dl><dt>prev</dt><dd class="pv"></dd><dt>hash</dt><dd class="h"></dd></dl></div>
+        <div class="blk" data-over data-lit><p><span>Receipt 30</span><em>45.00</em><u></u></p><dl><dt>prev</dt><dd class="pv"></dd><dt>hash</dt><dd class="h"></dd></dl></div>
+      </div>
+
+      <!-- 7 · signature, MD5, code, QR -->
+      <div class="sc sc-qr">
+        <div class="qr" id="qr" data-over></div>
+        <div class="vbox" data-lit>
+          <span class="node-k">MD5 of the signature</span>
+          <p class="md5"><b></b><i></i></p>
+          <span class="node-k">First 16 are the code</span>
+          <b id="vcode2">F244-414B-5F63-F059</b>
+        </div>
+        <ol class="qrdata">
+          <li><b>fdmstest.zimra.co.zw/</b><span>qrUrl</span></li><li><b>0000037367</b><span>deviceID</span></li><li><b>19102026</b><span>date</span></li>
+          <li><b>0000000029</b><span>globalNo</span></li><li><b>f244414b5f63f059</b><span>code</span></li>
+        </ol>
+      </div>
+
+      <!-- 8 · close the day: receipts add up into counters, counters fall into order -->
+      <div class="sc sc-close">
+        <div class="rcpts"><span data-lit>28<b>215.00</b>Cash</span><span data-lit>29<b>120.00</b>Cash</span><span data-lit>30<b>45.00</b>Card</span></div>
+        <div class="ctrs" id="ctrs">
+          <div class="ctr" data-o="2" data-v="45"><i></i><b>BalanceByMoneyType</b><span>USD · Card</span><em>45.00</em></div>
+          <div class="ctr" data-o="0" data-v="380"><i></i><b>SaleByTax</b><span>USD · 0.00%</span><em>380.00</em></div>
+          <div class="ctr" data-o="1" data-v="335"><i></i><b>BalanceByMoneyType</b><span>USD · Cash</span><em>335.00</em></div>
+        </div>
+        <div class="closed" data-lit><b>Day 20 closed</b></div>
+      </div>
+    </div>
+
+    <div class="run-rail" aria-hidden="true"><i id="run-bar"></i></div>
+  </div>
 </section>
 
-<footer>
-  <div class="foot">
-    <img class="only-dark" src="img/logo-dark.webp" alt="zimra-fdms">
-    <img class="only-light" src="img/logo-light.webp" alt="zimra-fdms">
-    <span class="links">
-      <a href="https://github.com/munashe-chivandire/zimra-fdms">GitHub</a>
-      <a href="https://www.npmjs.com/package/zimra-fdms">npm</a>
-      <a href="https://fdmsapitest.zimra.co.zw/swagger/index.html">FDMS API</a>
-    </span>
-    <span class="fine">© 2026 Shaun Chivandire · MIT License. Community open-source project — not
-    affiliated with or endorsed by the Zimbabwe Revenue Authority. "ZIMRA" and "FDMS" refer to the
-    authority's public fiscalisation programme and API.</span>
+<!-- one server, any agent: six clients plug into the same eight tools and share one fiscal day -->
+<section class="mcp" id="agents">
+  <i class="tex" aria-hidden="true" style="background-image:url(img/bg/pat-term.webp);--o:.24"></i>
+  <div class="mcp-in">
+    <div class="mcp-copy">
+      <h2 class="display sm">Or just <em class="u" data-mk="scribble">ask.</em></h2>
+      <p class="lede">The package is also an MCP server, so the agent you already use can run the fiscal day. Switch agents halfway
+        if you like: the day and its hash chain live in your profile folder, and the next one picks up where the last one stopped.</p>
+    </div>
+    <div class="mcp-flow" id="mcp-flow">
+      <!-- clients that launch local stdio MCP servers; logos from Simple Icons (CC0), marks belong to their owners -->
+      <ul class="mcp-labs" aria-label="Works in any MCP client, including">
+        <li data-lit><button type="button" aria-pressed="true"><i style="-webkit-mask-image:url(img/labs/claude.svg);mask-image:url(img/labs/claude.svg)"></i><span>Claude</span></button></li>
+        <li data-lit><button type="button" aria-pressed="false"><i style="-webkit-mask-image:url(img/labs/openai.svg);mask-image:url(img/labs/openai.svg)"></i><span>Codex</span></button></li>
+        <li data-lit><button type="button" aria-pressed="false"><i style="-webkit-mask-image:url(img/labs/googlegemini.svg);mask-image:url(img/labs/googlegemini.svg)"></i><span>Gemini CLI</span></button></li>
+        <li data-lit><button type="button" aria-pressed="false"><i style="-webkit-mask-image:url(img/labs/cursor.svg);mask-image:url(img/labs/cursor.svg)"></i><span>Cursor</span></button></li>
+        <li data-lit><button type="button" aria-pressed="false"><i style="-webkit-mask-image:url(img/labs/githubcopilot.svg);mask-image:url(img/labs/githubcopilot.svg)"></i><span>Copilot</span></button></li>
+        <li data-lit><button type="button" aria-pressed="false"><i style="-webkit-mask-image:url(img/labs/windsurf.svg);mask-image:url(img/labs/windsurf.svg)"></i><span>Windsurf</span></button></li>
+      </ul>
+      <div class="hub" data-lit>
+        <p class="hub-top"><b>zimra-fdms mcp</b><span>stdio</span></p>
+        <p class="hub-ask"><span id="hub-who">Claude</span><q id="hub-q">open a fiscal day</q></p>
+        <ul class="hub-tools" aria-label="Tools">
+          <li>register_device</li><li>get_status</li><li>ping</li><li>get_config</li><li class=is-on>open_fiscal_day</li><li>submit_receipt</li><li>sample_receipt</li><li>close_fiscal_day</li>
+        </ul>
+      </div>
+      <div class="mf-slip" id="mf-slip">
+        <b class="mf-head">FISCAL DAY 8</b>
+        <ol>
+          <li><div><i style="-webkit-mask-image:url(img/labs/claude.svg);mask-image:url(img/labs/claude.svg)"></i><span>Claude<small>open_fiscal_day</small></span><em>Day 8</em></div></li>
+          <li><div><i style="-webkit-mask-image:url(img/labs/openai.svg);mask-image:url(img/labs/openai.svg)"></i><span>Codex<small>submit_receipt</small></span><em>5.00</em></div></li>
+          <li><div><i style="-webkit-mask-image:url(img/labs/googlegemini.svg);mask-image:url(img/labs/googlegemini.svg)"></i><span>Gemini CLI<small>get_config</small></span><em>513 · 0%</em></div></li>
+          <li><div><i style="-webkit-mask-image:url(img/labs/cursor.svg);mask-image:url(img/labs/cursor.svg)"></i><span>Cursor<small>submit_receipt</small></span><em>115.00</em></div></li>
+          <li><div><i style="-webkit-mask-image:url(img/labs/githubcopilot.svg);mask-image:url(img/labs/githubcopilot.svg)"></i><span>Copilot<small>get_status</small></span><em>2 receipts</em></div></li>
+          <li><div><i style="-webkit-mask-image:url(img/labs/windsurf.svg);mask-image:url(img/labs/windsurf.svg)"></i><span>Windsurf<small>close_fiscal_day</small></span><em>Closed</em></div></li>
+        </ol>
+        <p class="mf-total"><span>TOTAL USD</span><span id="mf-sum">120.00</span></p>
+      </div>
+    </div>
+    <div class="mcp-cmd">
+      <button class="mcp-add" id="mcp-add" type="button" aria-label="Copy the setup for this agent">
+        <span class="ps" id="mcp-ps">$</span><span class="cmd" id="mcp-cmd">claude mcp add zimra-fdms -- npx zimra-fdms mcp</span><span class="cp" id="mcp-add-label">Copy</span>
+      </button>
+      <p>Any other client that can start a local MCP server works too: run <code>npx zimra-fdms mcp</code>.</p>
+    </div>
   </div>
+</section>
+
+<!-- ============================== field notes: horizontal ============================== -->
+<section class="notes" id="notes" aria-label="Field notes">
+  <div class="notes-pin">
+    <div class="notes-track" id="notes-track">
+      <article class="note note-intro">
+        <h2 class="display sm">Documented<br><em class="u" data-mk="swipe">nowhere</em><br>else.</h2>
+        <p class="lede">What it cost real fiscal days to learn, shipped as defaults and pinned by 130 tests.</p>
+      </article>
+      <article class="note">
+        <img class="note-img" src="img/notes/rcpt020.webp" alt="" loading="lazy" aria-hidden="true">
+        <span class="tag red">Red</span>
+        <h3 class="code-xl">RCPT020</h3>
+        <p class="what">Signatures must be ASN.1 DER.</p>
+        <p>WebCrypto produces raw P1363 signatures and FDMS rejects them without saying why. The SDK converts to DER
+          by default. It is the difference between <em>Invoice is valid</em> and a day of RCPT020.</p>
+      </article>
+      <article class="note">
+        <img class="note-img" src="img/notes/rcpt012.webp" alt="" loading="lazy" aria-hidden="true">
+        <span class="tag red">Red</span>
+        <h3 class="code-xl">RCPT012</h3>
+        <p class="what">Global numbers never skip.</p>
+        <p>One gap and the receipt goes Red, and a day with a Red receipt cannot be closed by the device. The SDK
+          writes a pending marker before every submit and keeps its own high-water mark.</p>
+      </article>
+      <article class="note">
+        <img class="note-img" src="img/notes/rcpt030.webp" alt="" loading="lazy" aria-hidden="true">
+        <span class="tag red">Red</span>
+        <h3 class="code-xl">RCPT030</h3>
+        <p class="what">Time only moves forward.</p>
+        <p>A receipt dated before the previous one is Red. A future date is only Yellow, but it quietly breaks
+          <code>lastReceiptGlobalNo</code> in GetStatus. The SDK dates receipts from a clock corrected against FDMS's
+          own, and nudges same-second receipts forward.</p>
+      </article>
+      <article class="note">
+        <img class="note-img" src="img/notes/order.webp" alt="" loading="lazy" aria-hidden="true">
+        <span class="tag">Day close</span>
+        <h3 class="code-xl long">Cash&lt;Card</h3>
+        <p class="what">Counter order is enum order.</p>
+        <p>BalanceByMoneyType counters sort by enum position, not alphabetically. Swap one pair and the whole
+          day-close signature fails.</p>
+      </article>
+      <article class="note">
+        <img class="note-img" src="img/notes/csr.webp" alt="" loading="lazy" aria-hidden="true">
+        <span class="tag">Registration</span>
+        <h3 class="code-xl long">ZIMRA-<br>0000037367</h3>
+        <p class="what">The CSR subject is exact.</p>
+        <p>The certificate request CN is <code>ZIMRA-serial-id</code> with the device ID zero-padded to ten digits.
+          Anything else and registration fails.</p>
+      </article>
+      <a class="note note-out" href="/docs#gotchas">
+        <span class="tag">Docs</span>
+        <h3 class="code-xl">+ more</h3>
+        <p class="what">The rest of what FDMS never wrote down.</p>
+        <span class="arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+    </div>
+    <div class="notes-bar" aria-hidden="true"><i id="notes-bar"></i></div>
+  </div>
+</section>
+
+<!-- ============================== numbers ============================== -->
+<section class="stats" aria-label="By the numbers">
+  <i class="tex flip" aria-hidden="true" style="background-image:url(img/bg/pat-print.webp);--o:.2"></i>
+  <div class="stat"><b data-count="0">0</b><span>validation errors, live on ZIMRA's test FDMS</span></div>
+  <div class="stat"><b><span data-count="72">0</span>h</b><span>offline window, queued and flushed in order</span></div>
+  <div class="stat"><b data-count="0">0</b><span>dependencies in the fiscal core</span></div>
+  <div class="stat"><b data-count="130">0</b><span>tests, including killing the device mid-write</span></div>
+</section>
+
+<!-- ============================== spec sheet ============================== -->
+<section class="spec" id="features">
+  <i class="tex" aria-hidden="true" style="background-image:url(img/bg/pat-sign.webp);--o:.16"></i>
+  <div class="spec-head">
+    <h2 class="display sm">What you get,<br>itemised.</h2>
+    <p class="lede">Everything an FDMS integration needs, in one MIT package. Runs on Node, Bun, Deno, browsers and
+      React Native, with the device key sealed in Android Keystore.</p>
+  </div>
+  <div class="slip">
+    <div class="slip-in">
+      <p class="slip-title">zimra-fdms · v0.4.1</p>
+      <ul>
+        <li><span>Device registration &amp; CSR</span><i></i><b>✓</b><p>ECDSA P-256 keys, ZIMRA's exact CSR subject, renewal before expiry.</p></li>
+        <li><span>mTLS transport</span><i></i><b>✓</b><p>Plain <code>node:https</code>, one keep-alive agent per device, retries with jitter.</p></li>
+        <li><span>Receipt signing</span><i></i><b>✓</b><p>Canonical strings, cent-exact rounding, DER signatures, hash chain.</p></li>
+        <li><span>Fiscal day lifecycle</span><i></i><b>✓</b><p>Open, accumulate, close, and recover a lost day from server counters.</p></li>
+        <li><span>Offline queue</span><i></i><b>✓</b><p>Append-only journal, flushed in order inside the 72-hour grace window.</p></li>
+        <li><span>Crash safety</span><i></i><b>✓</b><p>Pending-submit markers and <code>reconcile()</code>. Every global number exactly once.</p></li>
+        <li><span>Errors that explain themselves</span><i></i><b>✓</b><p>Colour, cause, fix, and whether the day can still close.</p></li>
+        <li><span>Local FDMS simulator</span><i></i><b>✓</b><p><code>npx zimra-fdms-simulator</code>, real mutual TLS, replays live validation codes.</p></li>
+        <li><span>Conformance vectors</span><i></i><b>✓</b><p>Port it to any language and prove it signs exactly like FDMS expects.</p></li>
+        <li><span>CLI + MCP server</span><i></i><b>✓</b><p>Run the day from a terminal or from an agent. Same profile, same chain.</p></li>
+      </ul>
+      <div class="slip-total"><span>TOTAL</span><b>$0.00</b></div>
+      <p class="slip-foot">MIT licensed · no per-receipt fees · no middleware</p>
+      <div class="slip-tear" aria-hidden="true"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== goko ============================== -->
+<section class="goko">
+  <i class="tex ink" aria-hidden="true" style="background-image:url(img/bg/pat-print.webp);--o:.3"></i>
+  <div class="goko-in">
+    <h2 class="display">The code is solved.<br>The <em class="u" data-mk="flourish">paperwork</em> is human.</h2>
+    <p class="lede">Going live still needs ZIMRA onboarding: sample-document approval, live device registration,
+      ITF263 and ongoing compliance. Goko Consultancy &amp; Training Services handles that path end to end.</p>
+    <a class="btn btn-lime" href="mailto:shaunchivandire@gmail.com?subject=ZIMRA%20fiscalisation%20onboarding">Talk to Goko
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================== footer ============================== -->
+<footer class="foot">
+  <img class="plate foot-plate" src="img/bg/horizon.webp" alt="" aria-hidden="true" loading="lazy">
+  <div class="foot-row">
+    <a href="https://github.com/munashe-chivandire/zimra-fdms">GitHub</a>
+    <a href="https://www.npmjs.com/package/zimra-fdms">npm</a>
+    <a href="/docs">Docs</a>
+    <a href="https://fdmsapitest.zimra.co.zw/swagger/index.html">FDMS API</a>
+  </div>
+  <p class="foot-wm" data-over aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#mark"/></svg>zimra-fdms</p>
+  <p class="fine">© 2026 Shaun Chivandire · MIT License. Community open-source project, not affiliated with or
+    endorsed by the Zimbabwe Revenue Authority. "ZIMRA" and "FDMS" refer to the authority's public fiscalisation
+    programme and API.</p>
 </footer>
 
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-<script src="assets/site.js"></script>
+<!-- gsap 3.12.5, lenis 1.1.20, qrcode-generator 1.4.4: served from here so a visit opens one connection, not four -->
+<script src="assets/vendor/gsap.min.js"></script>
+<script src="assets/vendor/ScrollTrigger.min.js"></script>
+<script src="assets/vendor/lenis.min.js"></script>
+<script src="assets/vendor/qrcode.min.js"></script>
+<script src="assets/receipt.js"></script>
+<script src="assets/dither.js"></script>
+<script src="assets/ribbons.js"></script>
+<script src="assets/autograph.js"></script>
+<script src="assets/transit.js"></script>
 <script src="assets/home.js"></script>
 </body>
 </html>

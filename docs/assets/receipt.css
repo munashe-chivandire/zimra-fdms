@@ -1,0 +1,21 @@
+/* zimra-fdms — thermal receipt, 80 mm roll. Sized in em so one font-size scales the whole slip. */
+.receipt{--paper:#f6f5ef;--ink:#16161a;font-family:'JetBrains Mono',ui-monospace,monospace;color:var(--ink);font-size:16px;line-height:1.45}
+.rc-paper{background:var(--paper);padding:2.2em 1.6em 2.4em;position:relative}
+.rc-name{font-weight:700;font-size:1.12em;line-height:1.25;text-transform:uppercase;letter-spacing:.01em}
+.rc-c{text-align:center}
+.rp[data-part="seller"]{text-align:center}
+.rp[data-part="seller"] .rc-c{margin-top:.15em}
+.rc-title{text-align:center;font-weight:800;font-size:1.3em;letter-spacing:.14em;margin:1.1em 0 .9em;
+  padding:.35em 0;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+.rc-title.is-sample{font-size:1.12em;letter-spacing:0}
+.rr{display:flex;justify-content:space-between;gap:1em}
+.rr span:last-child{text-align:right;white-space:nowrap}
+.rl+.rl{margin-top:.45em}
+.rq{opacity:.72;font-size:.9em}
+.rc-rule{border-top:2px dashed var(--ink);opacity:.55;margin:.9em 0}
+.rc-total{font-weight:800;font-size:1.25em;margin:.5em 0 .25em}
+.rc-code{text-align:center;font-weight:800;font-size:1.45em;letter-spacing:.06em;margin:.2em 0 .5em}
+.rc-small{font-size:.8em;opacity:.8;line-height:1.4}
+.rc-qr{display:flex;justify-content:center;margin:1.1em 0 .6em}
+.rc-qr svg{width:12em;height:12em;fill:var(--ink)}
+.rc-end{margin-top:.4em;letter-spacing:.2em;text-transform:uppercase}

@@ -4,5 +4,11 @@
   "buildCommand": "",
   "installCommand": "",
   "outputDirectory": "docs",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "headers": [
+    {
+      "source": "/(assets/hero|assets/fonts|assets/vendor|img)/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=31536000" }]
+    }
+  ]
 }

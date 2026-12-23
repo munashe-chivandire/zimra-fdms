@@ -13,11 +13,11 @@
 .spot-results::-webkit-scrollbar-track,.tablewrap::-webkit-scrollbar-track{background:transparent}
 .sidebar::-webkit-scrollbar-thumb,.toc::-webkit-scrollbar-thumb,
 .spot-results::-webkit-scrollbar-thumb,.tablewrap::-webkit-scrollbar-thumb{background:var(--hair2);border:0}
-.codewin pre{scrollbar-color:rgba(148,180,255,.28) transparent}
+.codewin pre{scrollbar-color:rgba(242,245,238,.28) transparent}
 .codewin pre::-webkit-scrollbar{height:8px}
 .codewin pre::-webkit-scrollbar-track{background:transparent}
-.codewin pre::-webkit-scrollbar-thumb{background:rgba(148,180,255,.24);border:0;border-radius:99px}
-.codewin pre::-webkit-scrollbar-thumb:hover{background:rgba(90,162,255,.55)}
+.codewin pre::-webkit-scrollbar-thumb{background:rgba(242,245,238,.24);border:0;border-radius:99px}
+.codewin pre::-webkit-scrollbar-thumb:hover{background:rgba(198,255,61,.55)}
 
 /* ===================== docs header ===================== */
 .dochead{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;gap:1rem;
@@ -29,7 +29,7 @@
 .dh-brand img{width:1.6rem;height:1.6rem;border-radius:.45rem;object-fit:cover}
 .dh-brand i{font-style:normal;color:var(--blue-hi)}
 .dh-tag{font-family:var(--font-m);font-size:.6rem;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--blue-hi);background:var(--blue-dim);border:1px solid rgba(90,162,255,.25);
+  color:var(--blue-hi);background:var(--blue-dim);border:1px solid rgba(198,255,61,.25);
   border-radius:.4rem;padding:.14rem .42rem}
 .dh-menu{display:none;position:relative;width:2.1rem;height:2.1rem;border-radius:.6rem;flex:none;
   border:1px solid var(--hair2);background:transparent;color:var(--ink);cursor:pointer;
@@ -66,6 +66,9 @@
   .dh-menu::after{content:"";position:absolute;left:50%;top:50%;
     transform:translate(-50%,-50%);width:2.75rem;height:2.75rem}
 }
+
+/* below this the counters push the header wider than the screen */
+@media(max-width:400px){.dochead .ghstats{display:none}}
 
 /* ===================== docs layout ===================== */
 .doclayout{position:relative;z-index:1;display:grid;grid-template-columns:15.5rem minmax(0,1fr) 13.5rem;
@@ -109,11 +112,12 @@
   .doclayout{z-index:auto}
   .sidebar{position:fixed;inset:0 auto 0 0;width:min(20rem,86vw);z-index:60;max-height:none;
     background:var(--panel);border-right:1px solid var(--hair2);padding:5rem 1.2rem 2rem;
-    transform:translateX(-102%);transition:transform .5s var(--ease);box-shadow:0 0 60px -10px rgba(4,11,27,.6)}
-  body.sb-open .sidebar{transform:none}
+    overscroll-behavior:contain;visibility:hidden;
+    transform:translateX(-102%);transition:transform .5s var(--ease),visibility 0s .5s;box-shadow:0 0 60px -10px rgba(7,8,7,.6)}
+  body.sb-open .sidebar{transform:none;visibility:visible;transition-delay:0s}
   /* 31px rows are a poor target in a drawer meant to be used by thumb */
   .sb-group a{padding-top:.75rem;padding-bottom:.75rem}
-  .sb-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(4,11,27,.5);opacity:0;pointer-events:none;
+  .sb-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(7,8,7,.5);opacity:0;pointer-events:none;
     transition:opacity .5s var(--ease)}
   body.sb-open .sb-scrim{opacity:1;pointer-events:auto}
   body.sb-open{overflow:hidden}
@@ -198,7 +202,7 @@ td code,th code{font-size:.8rem}
 .badge{display:inline-block;font-family:var(--font-m);font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;
   border-radius:.35rem;padding:.14rem .45rem;margin-left:.5rem;vertical-align:middle;
   border:1px solid var(--hair2);color:var(--dim);background:var(--panel)}
-.badge.async{color:var(--blue-hi);border-color:rgba(90,162,255,.3);background:var(--blue-dim)}
+.badge.async{color:var(--blue-hi);border-color:rgba(198,255,61,.3);background:var(--blue-dim)}
 .badge.throws{color:var(--gold-hi);border-color:rgba(205,152,45,.3);background:var(--gold-dim)}
 
 /* pager */
@@ -215,14 +219,14 @@ td code,th code{font-size:.8rem}
 .spot{position:fixed;inset:0;z-index:90;display:flex;justify-content:center;align-items:flex-start;
   padding:8vh 1.1rem 2rem}
 .spot[hidden]{display:none}
-.spot-scrim{position:absolute;inset:0;background:rgba(4,11,27,.62);backdrop-filter:blur(3px);
+.spot-scrim{position:absolute;inset:0;background:rgba(7,8,7,.62);backdrop-filter:blur(3px);
   -webkit-backdrop-filter:blur(3px);animation:spotfade .25s var(--ease)}
-:root[data-theme="light"] .spot-scrim{background:rgba(9,20,48,.32)}
+:root[data-theme="light"] .spot-scrim{background:rgba(11,13,11,.32)}
 @keyframes spotfade{from{opacity:0}to{opacity:1}}
 @keyframes spotrise{from{opacity:0;transform:translateY(-.9rem) scale(.985)}to{opacity:1;transform:none}}
 .spot-box{position:relative;width:min(41rem,100%);max-height:78vh;display:flex;flex-direction:column;
   background:var(--panel);border:1px solid var(--hair2);border-radius:1.1rem;overflow:hidden;
-  box-shadow:0 40px 90px -30px rgba(4,11,27,.8);animation:spotrise .32s var(--ease)}
+  box-shadow:0 40px 90px -30px rgba(7,8,7,.8);animation:spotrise .32s var(--ease)}
 .spot-head{display:flex;align-items:center;gap:.75rem;padding:.85rem 1rem;border-bottom:1px solid var(--hair)}
 .spot-head i{color:var(--faint);font-size:1.15rem}
 .spot-head input{flex:1;background:transparent;border:0;outline:none;color:var(--ink);
@@ -238,7 +242,7 @@ td code,th code{font-size:.8rem}
 .spot-hit{display:block;width:100%;text-align:left;background:transparent;border:0;cursor:pointer;
   border-radius:.7rem;padding:.6rem .75rem;transition:background .2s var(--ease)}
 .spot-hit:hover{background:var(--blue-dim)}
-.spot-hit.on{background:var(--blue-dim);box-shadow:inset 0 0 0 1px rgba(90,162,255,.28)}
+.spot-hit.on{background:var(--blue-dim);box-shadow:inset 0 0 0 1px rgba(198,255,61,.28)}
 .spot-hit .t{display:flex;align-items:center;gap:.5rem;color:var(--ink);font-family:var(--font-b);
   font-size:.9rem;font-weight:600;line-height:1.4}
 .spot-hit .t i{color:var(--blue-hi);font-size:.95rem;flex:none}
@@ -263,3 +267,41 @@ td code,th code{font-size:.8rem}
 .dochead .gh-n em{font-size:.47rem}
 .dochead .gh-star{width:.94rem;height:.94rem}
 .dochead .ghstat.forks i{font-size:.92rem}
+
+/* ===================== cover, group bands, page texture ===================== */
+/* The art is the home page's ChatGPT patterns and Blender printer. Panels stay dark in both themes, like a screen
+   set into the page, so the lime-on-black art never has to be recoloured. */
+.doc-cover,.grp-band{--ink:#f2f5ee;--dim:rgba(242,245,238,.66);--faint:rgba(242,245,238,.38);--blue-hi:#c6ff3d;
+  position:relative;isolation:isolate;overflow:hidden;border-radius:22px;color:var(--ink);
+  background:linear-gradient(160deg,#0f120f,#070807 60%);border:1px solid rgba(242,245,238,.1);
+  box-shadow:inset 0 1px 0 rgba(242,245,238,.06),0 30px 60px -40px rgba(0,0,0,.6)}
+.doc-cover{min-height:21rem;padding:2.4rem 2.2rem 2rem;margin-bottom:2.2rem;display:flex;align-items:flex-end}
+.cover-copy{position:relative;max-width:min(31rem,58%)}
+.doc-cover .lead{margin-bottom:0}
+.doc-cover h1{margin-top:.7rem}
+.cover-art{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.cover-pat,.grp-pat{position:absolute;inset:0;background:right center/cover no-repeat;opacity:.4;
+  -webkit-mask:linear-gradient(90deg,transparent 25%,#000 75%);mask:linear-gradient(90deg,transparent 25%,#000 75%)}
+.cover-printer{position:absolute;right:-2%;bottom:-18%;height:128%;width:auto;filter:drop-shadow(0 30px 50px rgba(0,0,0,.6))}
+.doc-cover::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(60% 70% at 80% 100%,rgba(198,255,61,.14),transparent 70%)}
+.grp-band{display:grid;grid-template-columns:1fr;gap:.25rem;padding:1.6rem 1.8rem;margin:3.4rem 0 0;min-height:8.5rem;align-content:end}
+.grp-band b{font-family:var(--font-d);font-weight:800;font-size:clamp(1.7rem,3.4vw,2.4rem);letter-spacing:-.035em;line-height:1}
+.grp-meta{font-family:var(--font-m);font-size:.7rem;letter-spacing:.04em;color:#c6ff3d}
+.grp-line{font-size:.9rem;font-weight:500;color:var(--dim)}
+.grp-band:not(.is-near) .grp-pat{background-image:none!important}
+.grp-pat{opacity:.3;-webkit-mask:linear-gradient(90deg,transparent 45%,#000 90%);mask:linear-gradient(90deg,transparent 45%,#000 90%)}
+.grp-band+.doc-sec{border-top:0;margin-top:0;padding-top:1.6rem}
+/* a faint field of the dot pattern behind the top of the page */
+.docs-bg{position:absolute;top:0;right:0;width:min(1100px,80vw);height:900px;z-index:-1;pointer-events:none;
+  background:right top/cover no-repeat;opacity:.06;
+  -webkit-mask:radial-gradient(80% 90% at 100% 0,#000,transparent 75%);mask:radial-gradient(80% 90% at 100% 0,#000,transparent 75%)}
+:root[data-theme="light"] .docs-bg{filter:invert(1) grayscale(1);mix-blend-mode:multiply;opacity:.1}
+:root[data-theme="light"] .doc-cover code{background:rgba(198,255,61,.12);color:#c6ff3d}
+@media (max-width:760px){
+  .doc-cover{min-height:0;padding:1.6rem 1.3rem 1.4rem}
+  .cover-copy{max-width:none}
+  .cover-printer{display:none}
+  .cover-pat{opacity:.28}
+  .grp-band{padding:1.3rem 1.2rem;min-height:7rem}
+}

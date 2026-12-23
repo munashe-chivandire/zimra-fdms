@@ -1,0 +1,39 @@
+{
+  "_note": [
+    "The receipt drawn in the hero render and the anatomy section. Header comes from GetConfig on test device 37367.",
+    "PLACEHOLDER until a real receipt is issued: day 19 on the test device is stuck (Red receipts) and the ops portal",
+    "was unreachable on 2026-10-19. verificationCode and qrData below are in the exact FDMS format but were NOT",
+    "issued by FDMS. To swap: force-close day 19, `zimra-fdms day open`, submit design/hero/sale.json with --json,",
+    "copy receiptGlobalNo, receiptCounter, fiscalDayNo, receiptDate, verification code and qrData here, set",
+    "placeholder to false (that drops the sample label from the slips), take \"sample\" out of the wording in index.html,",
+    "then run design/hero/build.sh to re-render (about 25 min)."
+  ],
+  "placeholder": true,
+  "title": "FISCAL INVOICE",
+  "seller": {
+    "name": "Goko Consultancy and Training Services",
+    "tin": "2002007066",
+    "address": "1 Samora Machel Avenue, Harare"
+  },
+  "device": { "id": 37367, "serial": "GOKOSDK001" },
+  "fiscalDayNo": 20,
+  "receiptCounter": 1,
+  "receiptGlobalNo": 28,
+  "invoiceNo": "INV-0028",
+  "receiptDate": "2026-10-19T14:32:08",
+  "currency": "USD",
+  "lines": [
+    { "name": "FDMS integration audit", "qty": 1, "price": 120.00, "taxCode": "C" },
+    { "name": "Fiscal device setup", "qty": 2, "price": 35.00, "taxCode": "C" },
+    { "name": "Cashier training (1 hr)", "qty": 1, "price": 25.00, "taxCode": "C" }
+  ],
+  "taxes": [{ "code": "C", "name": "Non-VAT 0%", "percent": 0, "sales": 215.00, "tax": 0.00 }],
+  "total": 215.00,
+  "payments": [{ "moneyType": "Cash", "amount": 220.00 }],
+  "change": 5.00,
+  "previousHash": "pVJfUe0Vv2Bq3hX5sJm0yC7nQ1k8wD4tR6aZ9oL2eHs=",
+  "receiptHash": "q8mX2fW7cR1tY4uN9bV3kD6hL0pJ5sA8eG2iZ7oQ1xM=",
+  "verificationCode": "7C3A-91F0-4BD2-E865",
+  "qrUrl": "https://fdmstest.zimra.co.zw",
+  "qrData": "https://fdmstest.zimra.co.zw/00000373671910202600000000287c3a91f04bd2e865"
+}
